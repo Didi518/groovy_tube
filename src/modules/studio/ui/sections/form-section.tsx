@@ -1,14 +1,14 @@
-'use client';
+'use client'
 
-import { z } from 'zod';
-import Link from 'next/link';
-import Image from 'next/image';
-import { toast } from 'sonner';
-import { useForm } from 'react-hook-form';
-import { Suspense, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { ErrorBoundary } from 'react-error-boundary';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod'
+import Link from 'next/link'
+import Image from 'next/image'
+import { toast } from 'sonner'
+import { useForm } from 'react-hook-form'
+import { Suspense, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { ErrorBoundary } from 'react-error-boundary'
+import { zodResolver } from '@hookform/resolvers/zod'
 import {
   CopyCheckIcon,
   CopyIcon,
@@ -20,28 +20,28 @@ import {
   RotateCcwIcon,
   SparklesIcon,
   TrashIcon,
-} from 'lucide-react';
+} from 'lucide-react'
 
-import { trpc } from '@/trpc/client';
-import { Input } from '@/components/ui/input';
-import { snakeCaseToTitle } from '@/lib/utils';
-import { videoUpdateSchema } from '@/db/schema';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Textarea } from '@/components/ui/textarea';
+import { trpc } from '@/trpc/client'
+import { Input } from '@/components/ui/input'
+import { snakeCaseToTitle } from '@/lib/utils'
+import { videoUpdateSchema } from '@/db/schema'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Textarea } from '@/components/ui/textarea'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/ui/dropdown-menu'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@/components/ui/select'
 import {
   Form,
   FormControl,
@@ -49,17 +49,17 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from '@/components/ui/form';
+} from '@/components/ui/form'
 
-import { APP_URL } from '@/constants';
-import { THUMBNAIL_FALLBACK } from '@/modules/videos/constants';
-import { VideoPlayer } from '@/modules/videos/ui/components/video-player';
+import { APP_URL } from '@/constants'
+import { THUMBNAIL_FALLBACK } from '@/modules/videos/constants'
+import { VideoPlayer } from '@/modules/videos/ui/components/video-player'
 
-import { ThumbnailUploadModal } from '../components/thumbnail-upload-modal';
-import { ThumbnailGenerateModal } from '../components/thumbnail-generate-modal';
+import { ThumbnailUploadModal } from '../components/thumbnail-upload-modal'
+import { ThumbnailGenerateModal } from '../components/thumbnail-generate-modal'
 
 interface FormSectionProps {
-  videoId: string;
+  videoId: string
 }
 
 export const FormSection = ({ videoId }: FormSectionProps) => {
@@ -69,8 +69,8 @@ export const FormSection = ({ videoId }: FormSectionProps) => {
         <FormSectionSuspense videoId={videoId} />
       </ErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const FormSectionSkeleton = () => {
   return (
@@ -102,7 +102,7 @@ const FormSectionSkeleton = () => {
           </div>
         </div>
         <div className="flex flex-col gap-y-8 lg:col-span-2">
-          <div className="flex flex-col gap-4 bg-[#F9F9F9] rounded-xl overflow-hidden">
+          <div className="flex flex-col gap-4 bg-muted rounded-xl overflow-hidden">
             <Skeleton className="aspect-video" />
             <div className="px-4 py-4 space-y-6">
               <div className="space-y-2">
@@ -126,104 +126,104 @@ const FormSectionSkeleton = () => {
         </div>
       </div>
     </div>
-  );
-};
+  )
+}
 
 const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
-  const router = useRouter();
-  const utils = trpc.useUtils();
-  const [video] = trpc.studio.getOne.useSuspenseQuery({ id: videoId });
-  const [categories] = trpc.categories.getMany.useSuspenseQuery();
-  const [isCopied, setIsCopied] = useState(false);
-  const [thumbnailModalOpen, setThumbnailModalOpen] = useState(false);
+  const router = useRouter()
+  const utils = trpc.useUtils()
+  const [video] = trpc.studio.getOne.useSuspenseQuery({ id: videoId })
+  const [categories] = trpc.categories.getMany.useSuspenseQuery()
+  const [isCopied, setIsCopied] = useState(false)
+  const [thumbnailModalOpen, setThumbnailModalOpen] = useState(false)
   const [thumbnailGenerateModalOpen, setThumbnailGenerateModalOpen] =
-    useState(false);
+    useState(false)
 
   const update = trpc.videos.update.useMutation({
     onSuccess: () => {
-      utils.studio.getMany.invalidate();
-      utils.studio.getOne.invalidate({ id: videoId });
-      toast.success('Vidéo mise à jour');
+      utils.studio.getMany.invalidate()
+      utils.studio.getOne.invalidate({ id: videoId })
+      toast.success('Vidéo mise à jour')
     },
     onError: () => {
-      toast.error('Une erreur est survenue');
+      toast.error('Une erreur est survenue')
     },
-  });
+  })
 
   const remove = trpc.videos.remove.useMutation({
     onSuccess: () => {
-      utils.studio.getMany.invalidate();
-      toast.success('Vidéo supprimée');
-      router.push('/studio');
+      utils.studio.getMany.invalidate()
+      toast.success('Vidéo supprimée')
+      router.push('/studio')
     },
     onError: () => {
-      toast.error('Une erreur est survenue');
+      toast.error('Une erreur est survenue')
     },
-  });
+  })
 
   const revalidate = trpc.videos.revalidate.useMutation({
     onSuccess: () => {
-      utils.studio.getMany.invalidate();
-      utils.studio.getOne.invalidate({ id: videoId });
-      toast.success('Vidéo revalidée');
+      utils.studio.getMany.invalidate()
+      utils.studio.getOne.invalidate({ id: videoId })
+      toast.success('Vidéo revalidée')
     },
     onError: () => {
-      toast.error('Une erreur est survenue');
+      toast.error('Une erreur est survenue')
     },
-  });
+  })
 
   const generateDescription = trpc.videos.generateDescription.useMutation({
     onSuccess: () => {
       toast.success('Tache en arrière-plan démarrée', {
         description: 'Cela peut prendre quelques instants',
-      });
+      })
     },
     onError: () => {
-      toast.error('Une erreur est survenue');
+      toast.error('Une erreur est survenue')
     },
-  });
+  })
 
   const generateTitle = trpc.videos.generateTitle.useMutation({
     onSuccess: () => {
       toast.success('Tache en arrière-plan démarrée', {
         description: 'Cela peut prendre quelques instants',
-      });
+      })
     },
     onError: () => {
-      toast.error('Une erreur est survenue');
+      toast.error('Une erreur est survenue')
     },
-  });
+  })
 
   const restoreThumbnail = trpc.videos.restoreThumbnail.useMutation({
     onSuccess: () => {
-      utils.studio.getMany.invalidate();
-      utils.studio.getOne.invalidate({ id: videoId });
-      toast.success('Miniature restaurée');
+      utils.studio.getMany.invalidate()
+      utils.studio.getOne.invalidate({ id: videoId })
+      toast.success('Miniature restaurée')
     },
     onError: () => {
-      toast.error('Une erreur est survenue');
+      toast.error('Une erreur est survenue')
     },
-  });
+  })
 
   const form = useForm<z.infer<typeof videoUpdateSchema>>({
     resolver: zodResolver(videoUpdateSchema),
     defaultValues: video,
-  });
+  })
 
   const onSubmit = (data: z.infer<typeof videoUpdateSchema>) => {
-    update.mutateAsync(data);
-  };
+    update.mutateAsync(data)
+  }
 
-  const fullUrl = `${APP_URL}/videos/${videoId}`;
+  const fullUrl = `${APP_URL}/videos/${videoId}`
 
   const onCopy = async () => {
-    await navigator.clipboard.writeText(fullUrl);
-    setIsCopied(true);
+    await navigator.clipboard.writeText(fullUrl)
+    setIsCopied(true)
 
     setTimeout(() => {
-      setIsCopied(false);
-    }, 2000);
-  };
+      setIsCopied(false)
+    }, 2000)
+  }
 
   return (
     <>
@@ -360,7 +360,7 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
                   <FormItem>
                     <FormLabel>Miniature</FormLabel>
                     <FormControl>
-                      <div className="p-0.5 border border-dashed border-neutral-400 relative h-[84px] w-[153px] group">
+                      <div className="p-0.5 border border-dashed border-muted-foreground/50 relative h-[84px] w-[153px] group">
                         <Image
                           src={video.thumbnailUrl || THUMBNAIL_FALLBACK}
                           className="object-cover"
@@ -436,7 +436,7 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
               />
             </div>
             <div className="flex flex-col gap-y-8 lg:col-span-2">
-              <div className="flex flex-col gap-4 bg-[#F9F9F9] rounded-xl overflow-hidden h-fit">
+              <div className="flex flex-col gap-4 bg-muted rounded-xl overflow-hidden h-fit">
                 <div className="aspect-video overflow-hidden relative">
                   <VideoPlayer
                     playbackId={video.muxPlaybackId}
@@ -451,7 +451,7 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
                       </p>
                       <div className="flex items-center gap-x-2">
                         <Link prefetch href={`/videos/${video.id}`}>
-                          <p className="line-clamp-1 text-sm text-blue-500">
+                          <p className="line-clamp-1 text-sm text-blue-600 dark:text-blue-400">
                             {fullUrl}
                           </p>
                         </Link>
@@ -475,7 +475,9 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
                       </p>
                       <p className="text-sm">
                         {snakeCaseToTitle(
-                          video.muxStatus === 'preparing' ? 'en cours' : 'prête'
+                          video.muxStatus === 'preparing'
+                            ? 'en cours'
+                            : 'prête',
                         )}
                       </p>
                     </div>
@@ -489,7 +491,7 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
                         {snakeCaseToTitle(
                           video.muxTrackStatus === 'ready'
                             ? 'prêts'
-                            : 'sans_sous-titres'
+                            : 'sans_sous-titres',
                         )}
                       </p>
                     </div>
@@ -535,5 +537,5 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
         </form>
       </Form>
     </>
-  );
-};
+  )
+}

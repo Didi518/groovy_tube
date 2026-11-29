@@ -1,19 +1,19 @@
-import Link from 'next/link';
-import { useMemo } from 'react';
-import { fr } from 'date-fns/locale';
-import { formatDistanceToNow } from 'date-fns';
+import Link from 'next/link'
+import { useMemo } from 'react'
+import { fr } from 'date-fns/locale'
+import { formatDistanceToNow } from 'date-fns'
 
-import { useFormatUserName } from '@/lib/utils';
-import { Skeleton } from '@/components/ui/skeleton';
-import { UserAvatar } from '@/components/user-avatar';
-import { UserInfo } from '@/modules/users/ui/components/user-info';
+import { useFormatUserName } from '@/lib/utils'
+import { Skeleton } from '@/components/ui/skeleton'
+import { UserAvatar } from '@/components/user-avatar'
+import { UserInfo } from '@/modules/users/ui/components/user-info'
 
-import { VideoMenu } from './video-menu';
-import type { VideoGetManyOutput } from '../../types';
+import { VideoMenu } from './video-menu'
+import type { VideoGetManyOutput } from '../../types'
 
 interface VideoInfoProps {
-  data: VideoGetManyOutput['items'][number];
-  onRemove?: () => void;
+  data: VideoGetManyOutput['items'][number]
+  onRemove?: () => void
 }
 
 export const VideoInfoSkeleton = () => {
@@ -25,22 +25,22 @@ export const VideoInfoSkeleton = () => {
         <Skeleton className="h-5 w-[70%]" />
       </div>
     </div>
-  );
-};
+  )
+}
 
 export const VideoInfo = ({ data, onRemove }: VideoInfoProps) => {
-  const formatUserName = useFormatUserName();
-  const formattedName = formatUserName(data.user.name);
+  const formatUserName = useFormatUserName()
+  const formattedName = formatUserName(data.user.name)
 
   const compactViews = useMemo(() => {
     return Intl.NumberFormat('fr', {
       notation: 'compact',
-    }).format(data.viewCount);
-  }, [data.viewCount]);
+    }).format(data.viewCount)
+  }, [data.viewCount])
 
   const compactDate = useMemo(() => {
-    return formatDistanceToNow(data.createdAt, { addSuffix: true, locale: fr });
-  }, [data.createdAt]);
+    return formatDistanceToNow(data.createdAt, { addSuffix: true, locale: fr })
+  }, [data.createdAt])
 
   return (
     <div className="flex gap-3">
@@ -57,7 +57,7 @@ export const VideoInfo = ({ data, onRemove }: VideoInfoProps) => {
           <UserInfo name={formattedName} />
         </Link>
         <Link prefetch href={`videos/${data.id}`}>
-          <p className="text-sm text-gray-600 line-clamp-1">
+          <p className="text-sm text-muted-foreground line-clamp-1">
             {compactViews} {data.viewCount <= 1 ? 'vue' : 'vues'} •{' '}
             {compactDate}
           </p>
@@ -67,5 +67,5 @@ export const VideoInfo = ({ data, onRemove }: VideoInfoProps) => {
         <VideoMenu videoId={data.id} onRemove={onRemove} />
       </div>
     </div>
-  );
-};
+  )
+}

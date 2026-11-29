@@ -1,20 +1,20 @@
-import Link from 'next/link';
-import { useMemo } from 'react';
-import { cva, type VariantProps } from 'class-variance-authority';
+import Link from 'next/link'
+import { useMemo } from 'react'
+import { cva, type VariantProps } from 'class-variance-authority'
 
-import { cn, useFormatUserName } from '@/lib/utils';
-import { Skeleton } from '@/components/ui/skeleton';
-import { UserAvatar } from '@/components/user-avatar';
-import { UserInfo } from '@/modules/users/ui/components/user-info';
+import { cn, useFormatUserName } from '@/lib/utils'
+import { Skeleton } from '@/components/ui/skeleton'
+import { UserAvatar } from '@/components/user-avatar'
+import { UserInfo } from '@/modules/users/ui/components/user-info'
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from '@/components/ui/tooltip';
+} from '@/components/ui/tooltip'
 
-import { VideoMenu } from './video-menu';
-import { VideoGetManyOutput } from '../../types';
-import { VideoThumbnail, VideoThumbnailSkeleton } from './video-thumbnail';
+import { VideoMenu } from './video-menu'
+import { VideoGetManyOutput } from '../../types'
+import { VideoThumbnail, VideoThumbnailSkeleton } from './video-thumbnail'
 
 const videoRowCardVariants = cva('group flex min-w-0', {
   variants: {
@@ -26,7 +26,7 @@ const videoRowCardVariants = cva('group flex min-w-0', {
   defaultVariants: {
     size: 'default',
   },
-});
+})
 
 const thumbnailVariants = cva('relative flex-none', {
   variants: {
@@ -38,17 +38,17 @@ const thumbnailVariants = cva('relative flex-none', {
   defaultVariants: {
     size: 'default',
   },
-});
+})
 
 interface VideoRowCardProps extends VariantProps<typeof videoRowCardVariants> {
-  data: VideoGetManyOutput['items'][number];
-  onRemove?: () => void;
+  data: VideoGetManyOutput['items'][number]
+  onRemove?: () => void
 }
 
 export const VideoRowCardSkeleton = ({
   size = 'default',
 }: {
-  size: VariantProps<typeof videoRowCardVariants>['size'];
+  size: VariantProps<typeof videoRowCardVariants>['size']
 }) => {
   return (
     <div className={videoRowCardVariants({ size })}>
@@ -75,28 +75,28 @@ export const VideoRowCardSkeleton = ({
         </div>
       </div>
     </div>
-  );
-};
+  )
+}
 
 export const VideoRowCard = ({
   data,
   size = 'default',
   onRemove,
 }: VideoRowCardProps) => {
-  const formatUserName = useFormatUserName();
-  const formattedName = formatUserName(data.user.name);
+  const formatUserName = useFormatUserName()
+  const formattedName = formatUserName(data.user.name)
 
   const compactViews = useMemo(() => {
     return Intl.NumberFormat('fr', {
       notation: 'compact',
-    }).format(data.viewCount);
-  }, [data.viewCount]);
+    }).format(data.viewCount)
+  }, [data.viewCount])
 
   const compactLikes = useMemo(() => {
     return Intl.NumberFormat('fr', {
       notation: 'compact',
-    }).format(data.likeCount);
-  }, [data.likeCount]);
+    }).format(data.likeCount)
+  }, [data.likeCount])
 
   return (
     <div className={videoRowCardVariants({ size })}>
@@ -118,7 +118,7 @@ export const VideoRowCard = ({
             <h3
               className={cn(
                 'font-medium line-clamp-2',
-                size === 'compact' ? 'text-sm' : 'text-base'
+                size === 'compact' ? 'text-sm' : 'text-base',
               )}
             >
               {data.title}
@@ -148,7 +148,7 @@ export const VideoRowCard = ({
                   <TooltipContent
                     side="bottom"
                     align="center"
-                    className="bg-black/70"
+                    className="bg-primary text-primary-foreground"
                   >
                     <p>Depuis la description de la vidéo</p>
                   </TooltipContent>
@@ -169,5 +169,5 @@ export const VideoRowCard = ({
         </div>
       </div>
     </div>
-  );
-};
+  )
+}

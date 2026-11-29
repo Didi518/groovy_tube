@@ -1,9 +1,9 @@
-'use client';
+'use client'
 
-import { ClapperboardIcon, UserCircleIcon, UserIcon } from 'lucide-react';
-import { SignedIn, SignedOut, SignInButton, UserButton } from '@clerk/nextjs';
+import { ClapperboardIcon, UserCircleIcon, UserIcon } from 'lucide-react'
+import { SignedIn, SignedOut, SignInButton, UserButton } from '@clerk/nextjs'
 
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/button'
 
 export const AuthButton = () => {
   return (
@@ -29,7 +29,7 @@ export const AuthButton = () => {
         <SignInButton mode="modal">
           <Button
             variant="outline"
-            className="px-4 py-2 text-sm font-medium text-blue-600 hover:text-blue-500 border-blue-500/20 rounded-full shadow-none"
+            className="px-4 py-2 text-sm font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300 border-blue-500/20 rounded-full shadow-none"
           >
             <UserCircleIcon />
             Connexion
@@ -37,5 +37,5 @@ export const AuthButton = () => {
         </SignInButton>
       </SignedOut>
     </>
-  );
-};
+  )
+}

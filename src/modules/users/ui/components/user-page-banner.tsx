@@ -1,25 +1,25 @@
-import { useState } from 'react';
-import { useAuth } from '@clerk/nextjs';
-import { Edit2Icon } from 'lucide-react';
+import { useState } from 'react'
+import { useAuth } from '@clerk/nextjs'
+import { Edit2Icon } from 'lucide-react'
 
-import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 
-import type { UserGetOneOutput } from '../../types';
-import { BannerUploadModal } from './banner-upload-modal';
+import type { UserGetOneOutput } from '../../types'
+import { BannerUploadModal } from './banner-upload-modal'
 
 interface UserPageBannerProps {
-  user: UserGetOneOutput;
+  user: UserGetOneOutput
 }
 
 export const UserPageBannerSkeleton = () => {
-  return <Skeleton className="w-full max-h-[200px] h-[15vh] md:h-[25vh]" />;
-};
+  return <Skeleton className="w-full max-h-[200px] h-[15vh] md:h-[25vh]" />
+}
 
 export const UserPageBanner = ({ user }: UserPageBannerProps) => {
-  const [isBannerUploadModalOpen, setIsBannerUploadModalOpen] = useState(false);
-  const { userId } = useAuth();
+  const [isBannerUploadModalOpen, setIsBannerUploadModalOpen] = useState(false)
+  const { userId } = useAuth()
 
   return (
     <div className="relative group">
@@ -31,7 +31,7 @@ export const UserPageBanner = ({ user }: UserPageBannerProps) => {
       <div
         className={cn(
           'w-full max-h-[200px] h-[15vh] md:h-[25vh] bg-gradient-to-r from-gray-100 to-gray-200 rounded-xl',
-          user.bannerUrl ? 'bg-cover bg-center' : 'bg-gray-100'
+          user.bannerUrl ? 'bg-cover bg-center' : 'bg-muted',
         )}
         style={{
           backgroundImage: user.bannerUrl
@@ -51,5 +51,5 @@ export const UserPageBanner = ({ user }: UserPageBannerProps) => {
         )}
       </div>
     </div>
-  );
-};
+  )
+}
