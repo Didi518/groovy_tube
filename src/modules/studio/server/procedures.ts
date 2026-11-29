@@ -1,37 +1,37 @@
-import { z } from 'zod';
-import { TRPCError } from '@trpc/server';
-import { and, desc, eq, getTableColumns, lt, or } from 'drizzle-orm';
+import { z } from 'zod'
+import { TRPCError } from '@trpc/server'
+import { and, desc, eq, getTableColumns, lt, or } from 'drizzle-orm'
 
-import { db } from '@/db';
-import { createTRPCRouter, protectedProcedure } from '@/trpc/init';
+import { db } from '@/db'
+import { createTRPCRouter, protectedProcedure } from '@/trpc/init'
 import {
   comments,
   users,
   videoReactions,
   videos,
   videoViews,
-} from '@/db/schema';
+} from '@/db/schema'
 
 export const studioRouter = createTRPCRouter({
   getOne: protectedProcedure
-    .input(z.object({ id: z.string().uuid() }))
+    .input(z.object({ id: z.uuid() }))
     .query(async ({ ctx, input }) => {
-      const { id: userId } = ctx.user;
-      const { id } = input;
+      const { id: userId } = ctx.user
+      const { id } = input
 
       const [video] = await db
         .select()
         .from(videos)
-        .where(and(eq(videos.id, id), eq(videos.userId, userId)));
+        .where(and(eq(videos.id, id), eq(videos.userId, userId)))
 
       if (!video) {
         throw new TRPCError({
           code: 'NOT_FOUND',
           message: 'Video introuvable',
-        });
+        })
       }
 
-      return video;
+      return video
     }),
 
   getMany: protectedProcedure
@@ -39,16 +39,16 @@ export const studioRouter = createTRPCRouter({
       z.object({
         cursor: z
           .object({
-            id: z.string().uuid(),
+            id: z.uuid(),
             updatedAt: z.date(),
           })
           .nullish(),
         limit: z.number().min(1).max(100),
-      })
+      }),
     )
     .query(async ({ ctx, input }) => {
-      const { cursor, limit } = input;
-      const { id: userId } = ctx.user;
+      const { cursor, limit } = input
+      const { id: userId } = ctx.user
 
       const data = await db
         .select({
@@ -59,8 +59,8 @@ export const studioRouter = createTRPCRouter({
             videoReactions,
             and(
               eq(videoReactions.type, 'like'),
-              eq(videoReactions.videoId, videos.id)
-            )
+              eq(videoReactions.videoId, videos.id),
+            ),
           ),
           user: users,
         })
@@ -74,25 +74,25 @@ export const studioRouter = createTRPCRouter({
                   lt(videos.updatedAt, cursor.updatedAt),
                   and(
                     eq(videos.updatedAt, cursor.updatedAt),
-                    lt(videos.id, cursor.id)
-                  )
+                    lt(videos.id, cursor.id),
+                  ),
                 )
-              : undefined
-          )
+              : undefined,
+          ),
         )
         .orderBy(desc(videos.updatedAt), desc(videos.id))
-        .limit(limit + 1);
+        .limit(limit + 1)
 
-      const hasMore = data.length > limit;
-      const items = hasMore ? data.slice(0, -1) : data;
-      const lastItem = items[items.length - 1];
+      const hasMore = data.length > limit
+      const items = hasMore ? data.slice(0, -1) : data
+      const lastItem = items[items.length - 1]
       const nextCursor = hasMore
         ? { id: lastItem.id, updatedAt: lastItem.updatedAt }
-        : null;
+        : null
 
       return {
         items,
         nextCursor,
-      };
+      }
     }),
-});
+})

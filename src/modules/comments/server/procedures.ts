@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { TRPCError } from '@trpc/server';
+import { z } from 'zod'
+import { TRPCError } from '@trpc/server'
 import {
   and,
   count,
@@ -11,64 +11,72 @@ import {
   isNull,
   lt,
   or,
-} from 'drizzle-orm';
+} from 'drizzle-orm'
 
-import { db } from '@/db';
-import { commentReactions, comments, users } from '@/db/schema';
+import { db } from '@/db'
+import { assertVideoAccess } from '@/lib/video-access'
+import { commentReactions, comments, users } from '@/db/schema'
 import {
   baseProcedure,
   createTRPCRouter,
   protectedProcedure,
-} from '@/trpc/init';
+} from '@/trpc/init'
 
 export const commentsRouter = createTRPCRouter({
   remove: protectedProcedure
     .input(
       z.object({
-        id: z.string().uuid(),
-      })
+        id: z.uuid(),
+      }),
     )
     .mutation(async ({ ctx, input }) => {
-      const { id } = input;
-      const { id: userId } = ctx.user;
+      const { id } = input
+      const { id: userId } = ctx.user
 
       const [deletedComment] = await db
         .delete(comments)
         .where(and(eq(comments.id, id), eq(comments.userId, userId)))
-        .returning();
+        .returning()
 
       if (!deletedComment) {
         throw new TRPCError({
           code: 'NOT_FOUND',
           message: 'Commentaire introuvable',
-        });
+        })
       }
 
-      return deletedComment;
+      return deletedComment
     }),
 
   create: protectedProcedure
     .input(
       z.object({
-        parentId: z.string().uuid().nullish(),
-        videoId: z.string().uuid(),
+        parentId: z.uuid().nullish(),
+        videoId: z.uuid(),
         value: z.string(),
-      })
+      }),
     )
     .mutation(async ({ ctx, input }) => {
-      const { parentId, videoId, value } = input;
-      const { id: userId } = ctx.user;
+      const { parentId, videoId, value } = input
+      const { id: userId } = ctx.user
+
+      await assertVideoAccess(videoId, userId)
 
       const [existingComment] = await db
         .select()
         .from(comments)
-        .where(inArray(comments.id, parentId ? [parentId] : []));
+        .where(
+          and(
+            inArray(comments.id, parentId ? [parentId] : []),
+            eq(comments.videoId, videoId),
+          ),
+        )
 
       if (!existingComment && parentId) {
         throw new TRPCError({
           code: 'NOT_FOUND',
           message: 'Commentaire parent introuvable',
-        });
+        })
       }
 
       if (existingComment?.parentId && parentId) {
@@ -76,7 +84,7 @@ export const commentsRouter = createTRPCRouter({
           code: 'BAD_REQUEST',
           message:
             'Le commentaire parent est déjà associé à un autre commentaire',
-        });
+        })
       }
 
       const [createdComment] = await db
@@ -87,39 +95,41 @@ export const commentsRouter = createTRPCRouter({
           parentId,
           value,
         })
-        .returning();
+        .returning()
 
-      return createdComment;
+      return createdComment
     }),
 
   getMany: baseProcedure
     .input(
       z.object({
-        videoId: z.string().uuid(),
-        parentId: z.string().uuid().nullish(),
+        videoId: z.uuid(),
+        parentId: z.uuid().nullish(),
         cursor: z
           .object({
-            id: z.string().uuid(),
+            id: z.uuid(),
             updatedAt: z.date(),
           })
           .nullish(),
         limit: z.number().min(1).max(100),
-      })
+      }),
     )
     .query(async ({ ctx, input }) => {
-      const { clerkUserId } = ctx;
-      const { cursor, limit, parentId, videoId } = input;
+      const { clerkUserId } = ctx
+      const { cursor, limit, parentId, videoId } = input
 
-      let userId;
+      let userId
 
       const [user] = await db
         .select()
         .from(users)
-        .where(inArray(users.clerkId, clerkUserId ? [clerkUserId] : []));
+        .where(inArray(users.clerkId, clerkUserId ? [clerkUserId] : []))
 
       if (user) {
-        userId = user.id;
+        userId = user.id
       }
+
+      await assertVideoAccess(videoId, userId)
 
       const viewerReactions = db.$with('viewer_reactions').as(
         db
@@ -128,8 +138,8 @@ export const commentsRouter = createTRPCRouter({
             type: commentReactions.type,
           })
           .from(commentReactions)
-          .where(inArray(commentReactions.userId, userId ? [user.id] : []))
-      );
+          .where(inArray(commentReactions.userId, userId ? [user.id] : [])),
+      )
 
       const replies = db.$with('replies').as(
         db
@@ -139,8 +149,8 @@ export const commentsRouter = createTRPCRouter({
           })
           .from(comments)
           .where(isNotNull(comments.parentId))
-          .groupBy(comments.parentId)
-      );
+          .groupBy(comments.parentId),
+      )
 
       const [totalData, data] = await Promise.all([
         db
@@ -150,9 +160,9 @@ export const commentsRouter = createTRPCRouter({
           .from(comments)
           .where(
             and(
-              eq(comments.videoId, videoId)
+              eq(comments.videoId, videoId),
               // isNull(comments.parentId),
-            )
+            ),
           ),
         db
           .with(viewerReactions, replies)
@@ -165,15 +175,15 @@ export const commentsRouter = createTRPCRouter({
               commentReactions,
               and(
                 eq(commentReactions.type, 'like'),
-                eq(commentReactions.commentId, comments.id)
-              )
+                eq(commentReactions.commentId, comments.id),
+              ),
             ),
             dislikeCount: db.$count(
               commentReactions,
               and(
                 eq(commentReactions.type, 'dislike'),
-                eq(commentReactions.commentId, comments.id)
-              )
+                eq(commentReactions.commentId, comments.id),
+              ),
             ),
           })
           .from(comments)
@@ -188,33 +198,33 @@ export const commentsRouter = createTRPCRouter({
                     lt(comments.updatedAt, cursor.updatedAt),
                     and(
                       eq(comments.updatedAt, cursor.updatedAt),
-                      lt(comments.id, cursor.id)
-                    )
+                      lt(comments.id, cursor.id),
+                    ),
                   )
-                : undefined
-            )
+                : undefined,
+            ),
           )
           .innerJoin(users, eq(comments.userId, users.id))
           .leftJoin(viewerReactions, eq(comments.id, viewerReactions.commentId))
           .leftJoin(replies, eq(comments.id, replies.parentId))
           .orderBy(desc(comments.updatedAt), desc(comments.id))
           .limit(limit + 1),
-      ]);
+      ])
 
-      const hasMore = data.length > limit;
-      const items = hasMore ? data.slice(0, -1) : data;
-      const lastItem = items[items.length - 1];
+      const hasMore = data.length > limit
+      const items = hasMore ? data.slice(0, -1) : data
+      const lastItem = items[items.length - 1]
       const nextCursor = hasMore
         ? {
             id: lastItem.id,
             updatedAt: lastItem.updatedAt,
           }
-        : null;
+        : null
 
       return {
         totalCount: totalData[0].count,
         items,
         nextCursor,
-      };
+      }
     }),
-});
+})

@@ -1,16 +1,19 @@
-import { z } from 'zod';
-import { and, eq } from 'drizzle-orm';
+import { z } from 'zod'
+import { and, eq } from 'drizzle-orm'
 
-import { db } from '@/db';
-import { videoReactions } from '@/db/schema';
-import { createTRPCRouter, protectedProcedure } from '@/trpc/init';
+import { db } from '@/db'
+import { videoReactions } from '@/db/schema'
+import { assertVideoAccess } from '@/lib/video-access'
+import { createTRPCRouter, protectedProcedure } from '@/trpc/init'
 
 export const videoReactionsRouter = createTRPCRouter({
   like: protectedProcedure
-    .input(z.object({ videoId: z.string().uuid() }))
+    .input(z.object({ videoId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
-      const { videoId } = input;
-      const { id: userId } = ctx.user;
+      const { videoId } = input
+      const { id: userId } = ctx.user
+
+      await assertVideoAccess(videoId, userId)
 
       const [existingVideoReactionLike] = await db
         .select()
@@ -19,9 +22,9 @@ export const videoReactionsRouter = createTRPCRouter({
           and(
             eq(videoReactions.videoId, videoId),
             eq(videoReactions.userId, userId),
-            eq(videoReactions.type, 'like')
-          )
-        );
+            eq(videoReactions.type, 'like'),
+          ),
+        )
 
       if (existingVideoReactionLike) {
         const [deletedViewerReaction] = await db
@@ -29,12 +32,12 @@ export const videoReactionsRouter = createTRPCRouter({
           .where(
             and(
               eq(videoReactions.userId, userId),
-              eq(videoReactions.videoId, videoId)
-            )
+              eq(videoReactions.videoId, videoId),
+            ),
           )
-          .returning();
+          .returning()
 
-        return deletedViewerReaction;
+        return deletedViewerReaction
       }
 
       const [createdVideoReaction] = await db
@@ -50,16 +53,18 @@ export const videoReactionsRouter = createTRPCRouter({
             type: 'like',
           },
         })
-        .returning();
+        .returning()
 
-      return createdVideoReaction;
+      return createdVideoReaction
     }),
 
   dislike: protectedProcedure
-    .input(z.object({ videoId: z.string().uuid() }))
+    .input(z.object({ videoId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
-      const { videoId } = input;
-      const { id: userId } = ctx.user;
+      const { videoId } = input
+      const { id: userId } = ctx.user
+
+      await assertVideoAccess(videoId, userId)
 
       const [existingVideoReactionDislike] = await db
         .select()
@@ -68,9 +73,9 @@ export const videoReactionsRouter = createTRPCRouter({
           and(
             eq(videoReactions.videoId, videoId),
             eq(videoReactions.userId, userId),
-            eq(videoReactions.type, 'dislike')
-          )
-        );
+            eq(videoReactions.type, 'dislike'),
+          ),
+        )
 
       if (existingVideoReactionDislike) {
         const [deletedViewerReaction] = await db
@@ -78,12 +83,12 @@ export const videoReactionsRouter = createTRPCRouter({
           .where(
             and(
               eq(videoReactions.userId, userId),
-              eq(videoReactions.videoId, videoId)
-            )
+              eq(videoReactions.videoId, videoId),
+            ),
           )
-          .returning();
+          .returning()
 
-        return deletedViewerReaction;
+        return deletedViewerReaction
       }
 
       const [createdVideoReaction] = await db
@@ -99,8 +104,8 @@ export const videoReactionsRouter = createTRPCRouter({
             type: 'dislike',
           },
         })
-        .returning();
+        .returning()
 
-      return createdVideoReaction;
+      return createdVideoReaction
     }),
-});
+})

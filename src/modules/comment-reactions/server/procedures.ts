@@ -1,16 +1,19 @@
-import { z } from 'zod';
-import { and, eq } from 'drizzle-orm';
+import { z } from 'zod'
+import { and, eq } from 'drizzle-orm'
 
-import { db } from '@/db';
-import { commentReactions } from '@/db/schema';
-import { createTRPCRouter, protectedProcedure } from '@/trpc/init';
+import { db } from '@/db'
+import { commentReactions } from '@/db/schema'
+import { assertCommentAccess } from '@/lib/video-access'
+import { createTRPCRouter, protectedProcedure } from '@/trpc/init'
 
 export const commentReactionsRouter = createTRPCRouter({
   like: protectedProcedure
-    .input(z.object({ commentId: z.string().uuid() }))
+    .input(z.object({ commentId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
-      const { commentId } = input;
-      const { id: userId } = ctx.user;
+      const { commentId } = input
+      const { id: userId } = ctx.user
+
+      await assertCommentAccess(commentId, userId)
 
       const [existingCommentReactionLike] = await db
         .select()
@@ -19,9 +22,9 @@ export const commentReactionsRouter = createTRPCRouter({
           and(
             eq(commentReactions.commentId, commentId),
             eq(commentReactions.userId, userId),
-            eq(commentReactions.type, 'like')
-          )
-        );
+            eq(commentReactions.type, 'like'),
+          ),
+        )
 
       if (existingCommentReactionLike) {
         const [deletedViewerReaction] = await db
@@ -29,12 +32,12 @@ export const commentReactionsRouter = createTRPCRouter({
           .where(
             and(
               eq(commentReactions.userId, userId),
-              eq(commentReactions.commentId, commentId)
-            )
+              eq(commentReactions.commentId, commentId),
+            ),
           )
-          .returning();
+          .returning()
 
-        return deletedViewerReaction;
+        return deletedViewerReaction
       }
 
       const [createdCommentReaction] = await db
@@ -50,16 +53,18 @@ export const commentReactionsRouter = createTRPCRouter({
             type: 'like',
           },
         })
-        .returning();
+        .returning()
 
-      return createdCommentReaction;
+      return createdCommentReaction
     }),
 
   dislike: protectedProcedure
-    .input(z.object({ commentId: z.string().uuid() }))
+    .input(z.object({ commentId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
-      const { commentId } = input;
-      const { id: userId } = ctx.user;
+      const { commentId } = input
+      const { id: userId } = ctx.user
+
+      await assertCommentAccess(commentId, userId)
 
       const [existingCommentReactionDislike] = await db
         .select()
@@ -68,9 +73,9 @@ export const commentReactionsRouter = createTRPCRouter({
           and(
             eq(commentReactions.commentId, commentId),
             eq(commentReactions.userId, userId),
-            eq(commentReactions.type, 'dislike')
-          )
-        );
+            eq(commentReactions.type, 'dislike'),
+          ),
+        )
 
       if (existingCommentReactionDislike) {
         const [deletedViewerReaction] = await db
@@ -78,12 +83,12 @@ export const commentReactionsRouter = createTRPCRouter({
           .where(
             and(
               eq(commentReactions.userId, userId),
-              eq(commentReactions.commentId, commentId)
-            )
+              eq(commentReactions.commentId, commentId),
+            ),
           )
-          .returning();
+          .returning()
 
-        return deletedViewerReaction;
+        return deletedViewerReaction
       }
 
       const [createdCommentReaction] = await db
@@ -99,8 +104,8 @@ export const commentReactionsRouter = createTRPCRouter({
             type: 'dislike',
           },
         })
-        .returning();
+        .returning()
 
-      return createdCommentReaction;
+      return createdCommentReaction
     }),
-});
+})

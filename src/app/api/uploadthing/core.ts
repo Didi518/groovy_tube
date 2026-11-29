@@ -1,13 +1,13 @@
-import { z } from 'zod';
-import { and, eq } from 'drizzle-orm';
-import { auth } from '@clerk/nextjs/server';
-import { UploadThingError, UTApi } from 'uploadthing/server';
-import { createUploadthing, type FileRouter } from 'uploadthing/next';
+import { z } from 'zod'
+import { and, eq } from 'drizzle-orm'
+import { auth } from '@clerk/nextjs/server'
+import { UploadThingError, UTApi } from 'uploadthing/server'
+import { createUploadthing, type FileRouter } from 'uploadthing/next'
 
-import { db } from '@/db';
-import { users, videos } from '@/db/schema';
+import { db } from '@/db'
+import { users, videos } from '@/db/schema'
 
-const f = createUploadthing();
+const f = createUploadthing()
 export const ourFileRouter = {
   bannerUploader: f({
     image: {
@@ -16,31 +16,31 @@ export const ourFileRouter = {
     },
   })
     .middleware(async () => {
-      const { userId: clerkUserId } = await auth();
+      const { userId: clerkUserId } = await auth()
 
-      if (!clerkUserId) throw new UploadThingError('Non autorisé');
+      if (!clerkUserId) throw new UploadThingError('Non autorisé')
 
       const [existingUser] = await db
         .select()
         .from(users)
-        .where(eq(users.clerkId, clerkUserId));
+        .where(eq(users.clerkId, clerkUserId))
 
-      if (!existingUser) throw new UploadThingError('Non autorisé');
+      if (!existingUser) throw new UploadThingError('Non autorisé')
 
       if (existingUser.bannerKey) {
-        const utapi = new UTApi();
+        const utapi = new UTApi()
 
-        await utapi.deleteFiles(existingUser.bannerKey);
+        await utapi.deleteFiles(existingUser.bannerKey)
         await db
           .update(users)
           .set({
             bannerKey: null,
             bannerUrl: null,
           })
-          .where(and(eq(users.id, existingUser.id)));
+          .where(and(eq(users.id, existingUser.id)))
       }
 
-      return { userId: existingUser.id };
+      return { userId: existingUser.id }
     })
     .onUploadComplete(async ({ metadata, file }) => {
       await db
@@ -49,9 +49,9 @@ export const ourFileRouter = {
           bannerUrl: file.url,
           bannerKey: file.key,
         })
-        .where(eq(users.id, metadata.userId));
+        .where(eq(users.id, metadata.userId))
 
-      return { uploadedBy: metadata.userId };
+      return { uploadedBy: metadata.userId }
     }),
 
   thumbnailUploader: f({
@@ -62,44 +62,44 @@ export const ourFileRouter = {
   })
     .input(
       z.object({
-        videoId: z.string().uuid(),
-      })
+        videoId: z.uuid(),
+      }),
     )
     .middleware(async ({ input }) => {
-      const { userId: clerkUserId } = await auth();
+      const { userId: clerkUserId } = await auth()
 
-      if (!clerkUserId) throw new UploadThingError('Non autorisé');
+      if (!clerkUserId) throw new UploadThingError('Non autorisé')
 
       const [user] = await db
         .select()
         .from(users)
-        .where(eq(users.clerkId, clerkUserId));
+        .where(eq(users.clerkId, clerkUserId))
 
-      if (!user) throw new UploadThingError('Non autorisé');
+      if (!user) throw new UploadThingError('Non autorisé')
 
       const [existingVideo] = await db
         .select({
           thumbnailKey: videos.thumbnailKey,
         })
         .from(videos)
-        .where(and(eq(videos.id, input.videoId), eq(videos.userId, user.id)));
+        .where(and(eq(videos.id, input.videoId), eq(videos.userId, user.id)))
 
-      if (!existingVideo) throw new UploadThingError('Vidéo introuvable');
+      if (!existingVideo) throw new UploadThingError('Vidéo introuvable')
 
       if (existingVideo.thumbnailKey) {
-        const utapi = new UTApi();
+        const utapi = new UTApi()
 
-        await utapi.deleteFiles(existingVideo.thumbnailKey);
+        await utapi.deleteFiles(existingVideo.thumbnailKey)
         await db
           .update(videos)
           .set({
             thumbnailKey: null,
             thumbnailUrl: null,
           })
-          .where(and(eq(videos.id, input.videoId), eq(videos.userId, user.id)));
+          .where(and(eq(videos.id, input.videoId), eq(videos.userId, user.id)))
       }
 
-      return { user, ...input };
+      return { user, ...input }
     })
     .onUploadComplete(async ({ metadata, file }) => {
       await db
@@ -111,12 +111,12 @@ export const ourFileRouter = {
         .where(
           and(
             eq(videos.id, metadata.videoId),
-            eq(videos.userId, metadata.user.id)
-          )
-        );
+            eq(videos.userId, metadata.user.id),
+          ),
+        )
 
-      return { uploadedBy: metadata.user.id };
+      return { uploadedBy: metadata.user.id }
     }),
-} satisfies FileRouter;
+} satisfies FileRouter
 
-export type OurFileRouter = typeof ourFileRouter;
+export type OurFileRouter = typeof ourFileRouter
