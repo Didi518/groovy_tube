@@ -7,7 +7,7 @@ import type {
   VideoAssetErroredWebhookEvent,
   VideoAssetReadyWebhookEvent,
   VideoAssetTrackReadyWebhookEvent,
-} from '@mux/mux-node/resources/webhooks/webhooks'
+} from '@mux/ts/resources/webhooks/webhooks'
 
 import { db } from '@/db'
 import { mux } from '@/lib/mux'
