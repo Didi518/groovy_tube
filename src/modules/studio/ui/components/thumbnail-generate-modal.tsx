@@ -1,11 +1,11 @@
-import { z } from 'zod';
-import { toast } from 'sonner';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod'
+import { toast } from 'sonner'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 
-import { trpc } from '@/trpc/client';
-import { ResponsiveModal } from '@/components/responsive-modal';
-import { Button } from '@/components/ui/button';
+import { trpc } from '@/trpc/client'
+import { ResponsiveModal } from '@/components/responsive-modal'
+import { Button } from '@/components/ui/button'
 import {
   Form,
   FormControl,
@@ -13,18 +13,18 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from '@/components/ui/form';
-import { Textarea } from '@/components/ui/textarea';
+} from '@/components/ui/form'
+import { Textarea } from '@/components/ui/textarea'
 
 interface ThumbnailGenerateModalProps {
-  videoId: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  videoId: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }
 
 const formSchema = z.object({
   prompt: z.string().min(10),
-});
+})
 
 export const ThumbnailGenerateModal = ({
   videoId,
@@ -36,31 +36,39 @@ export const ThumbnailGenerateModal = ({
     defaultValues: {
       prompt: '',
     },
-  });
+  })
 
   const generateThumbnail = trpc.videos.generateThumbnail.useMutation({
     onSuccess: () => {
-      toast.success('Tache en arrière-plan démarrée', {
+      toast.success('Tâche en arrière-plan démarrée', {
         description: 'Cela peut prendre quelques instants',
-      });
-      form.reset();
-      onOpenChange(false);
+      })
+      form.reset()
+      onOpenChange(false)
     },
-    onError: () => {
-      toast.error('Une erreur est survenue');
+    onError: (error) => {
+      if (
+        error.data?.code === 'TOO_MANY_REQUESTS' ||
+        error.data?.code === 'FORBIDDEN'
+      ) {
+        toast.error(error.message)
+        return
+      }
+
+      toast.error('Une erreur est survenue')
     },
-  });
+  })
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     generateThumbnail.mutate({
       id: videoId,
       prompt: values.prompt,
-    });
-  };
+    })
+  }
 
   return (
     <ResponsiveModal
-      title="Uploader une miniature"
+      title="Générer une miniature"
       open={open}
       onOpenChange={onOpenChange}
     >
@@ -96,5 +104,5 @@ export const ThumbnailGenerateModal = ({
         </form>
       </Form>
     </ResponsiveModal>
-  );
-};
+  )
+}

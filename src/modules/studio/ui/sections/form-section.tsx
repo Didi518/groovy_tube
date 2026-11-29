@@ -145,7 +145,15 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
       utils.studio.getOne.invalidate({ id: videoId })
       toast.success('Vidéo mise à jour')
     },
-    onError: () => {
+    onError: (error) => {
+      if (
+        error.data?.code === 'TOO_MANY_REQUESTS' ||
+        error.data?.code === 'FORBIDDEN'
+      ) {
+        toast.error(error.message)
+        return
+      }
+
       toast.error('Une erreur est survenue')
     },
   })
@@ -156,7 +164,15 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
       toast.success('Vidéo supprimée')
       router.push('/studio')
     },
-    onError: () => {
+    onError: (error) => {
+      if (
+        error.data?.code === 'TOO_MANY_REQUESTS' ||
+        error.data?.code === 'FORBIDDEN'
+      ) {
+        toast.error(error.message)
+        return
+      }
+
       toast.error('Une erreur est survenue')
     },
   })
@@ -167,29 +183,53 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
       utils.studio.getOne.invalidate({ id: videoId })
       toast.success('Vidéo revalidée')
     },
-    onError: () => {
+    onError: (error) => {
+      if (
+        error.data?.code === 'TOO_MANY_REQUESTS' ||
+        error.data?.code === 'FORBIDDEN'
+      ) {
+        toast.error(error.message)
+        return
+      }
+
       toast.error('Une erreur est survenue')
     },
   })
 
   const generateDescription = trpc.videos.generateDescription.useMutation({
     onSuccess: () => {
-      toast.success('Tache en arrière-plan démarrée', {
+      toast.success('Tâche en arrière-plan démarrée', {
         description: 'Cela peut prendre quelques instants',
       })
     },
-    onError: () => {
+    onError: (error) => {
+      if (
+        error.data?.code === 'TOO_MANY_REQUESTS' ||
+        error.data?.code === 'FORBIDDEN'
+      ) {
+        toast.error(error.message)
+        return
+      }
+
       toast.error('Une erreur est survenue')
     },
   })
 
   const generateTitle = trpc.videos.generateTitle.useMutation({
     onSuccess: () => {
-      toast.success('Tache en arrière-plan démarrée', {
+      toast.success('Tâche en arrière-plan démarrée', {
         description: 'Cela peut prendre quelques instants',
       })
     },
-    onError: () => {
+    onError: (error) => {
+      if (
+        error.data?.code === 'TOO_MANY_REQUESTS' ||
+        error.data?.code === 'FORBIDDEN'
+      ) {
+        toast.error(error.message)
+        return
+      }
+
       toast.error('Une erreur est survenue')
     },
   })
@@ -200,7 +240,15 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
       utils.studio.getOne.invalidate({ id: videoId })
       toast.success('Miniature restaurée')
     },
-    onError: () => {
+    onError: (error) => {
+      if (
+        error.data?.code === 'TOO_MANY_REQUESTS' ||
+        error.data?.code === 'FORBIDDEN'
+      ) {
+        toast.error(error.message)
+        return
+      }
+
       toast.error('Une erreur est survenue')
     },
   })

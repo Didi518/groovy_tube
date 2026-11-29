@@ -1,5 +1,5 @@
-import { headers } from 'next/headers'
 import { eq } from 'drizzle-orm'
+import { headers } from 'next/headers'
 import { UTApi } from 'uploadthing/server'
 import type {
   VideoAssetCreatedWebhookEvent,
@@ -9,8 +9,8 @@ import type {
   VideoAssetTrackReadyWebhookEvent,
 } from '@mux/mux-node/resources/webhooks/webhooks'
 
-import { mux } from '@/lib/mux'
 import { db } from '@/db'
+import { mux } from '@/lib/mux'
 import { videos } from '@/db/schema'
 
 const SIGNING_SECRET = process.env.MUX_WEBHOOK_SECRET
