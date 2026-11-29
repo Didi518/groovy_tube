@@ -1,28 +1,34 @@
-import type { z } from 'zod';
-import { toast } from 'sonner';
-import { useForm } from 'react-hook-form';
-import { useClerk, useUser } from '@clerk/nextjs';
-import { zodResolver } from '@hookform/resolvers/zod';
+import type { z } from 'zod'
+import { toast } from 'sonner'
+import { useForm } from 'react-hook-form'
+import { useClerk, useUser } from '@clerk/nextjs'
+import { zodResolver } from '@hookform/resolvers/zod'
 
-import { trpc } from '@/trpc/client';
-import { Button } from '@/components/ui/button';
-import { commentInsertSchema } from '@/db/schema';
-import { Textarea } from '@/components/ui/textarea';
-import { UserAvatar } from '@/components/user-avatar';
+import { trpc } from '@/trpc/client'
+import { Button } from '@/components/ui/button'
+import { commentInsertSchema } from '@/db/schema'
+import { Textarea } from '@/components/ui/textarea'
+import { UserAvatar } from '@/components/user-avatar'
 import {
   Form,
   FormControl,
   FormField,
   FormItem,
   FormMessage,
-} from '@/components/ui/form';
+} from '@/components/ui/form'
+
+const commentFormSchema = commentInsertSchema.omit({
+  userId: true,
+})
+
+type CommentFormValues = z.infer<typeof commentFormSchema>
 
 interface CommentFormProps {
-  videoId: string;
-  parentId?: string;
-  onSuccess?: () => void;
-  onCancel?: () => void;
-  variant?: 'comment' | 'reply';
+  videoId: string
+  parentId?: string
+  onSuccess?: () => void
+  onCancel?: () => void
+  variant?: 'comment' | 'reply'
 }
 
 export const CommentForm = ({
@@ -32,44 +38,44 @@ export const CommentForm = ({
   onCancel,
   variant = 'comment',
 }: CommentFormProps) => {
-  const { user } = useUser();
-  const clerk = useClerk();
+  const { user } = useUser()
+  const clerk = useClerk()
 
-  const utils = trpc.useUtils();
+  const utils = trpc.useUtils()
   const create = trpc.comments.create.useMutation({
     onSuccess: () => {
-      utils.comments.getMany.invalidate({ videoId });
-      utils.comments.getMany.invalidate({ videoId, parentId });
-      form.reset();
-      toast.success('Commentaire ajouté');
-      onSuccess?.();
+      utils.comments.getMany.invalidate({ videoId })
+      utils.comments.getMany.invalidate({ videoId, parentId })
+      form.reset()
+      toast.success('Commentaire ajouté')
+      onSuccess?.()
     },
     onError: (error) => {
-      toast.error('Une erreur est survenue');
+      toast.error('Une erreur est survenue')
 
       if (error.data?.code === 'UNAUTHORIZED') {
-        clerk.openSignIn();
+        clerk.openSignIn()
       }
     },
-  });
+  })
 
-  const form = useForm<z.infer<typeof commentInsertSchema>>({
-    resolver: zodResolver(commentInsertSchema.omit({ userId: true })),
+  const form = useForm<CommentFormValues>({
+    resolver: zodResolver(commentFormSchema),
     defaultValues: {
       parentId,
       videoId,
       value: '',
     },
-  });
+  })
 
-  const handleSubmit = (values: z.infer<typeof commentInsertSchema>) => {
-    create.mutate(values);
-  };
+  const handleSubmit = (values: CommentFormValues) => {
+    create.mutate(values)
+  }
 
   const handleCancel = () => {
-    form.reset();
-    onCancel?.();
-  };
+    form.reset()
+    onCancel?.()
+  }
 
   return (
     <Form {...form}>
@@ -116,5 +122,5 @@ export const CommentForm = ({
         </div>
       </form>
     </Form>
-  );
-};
+  )
+}
