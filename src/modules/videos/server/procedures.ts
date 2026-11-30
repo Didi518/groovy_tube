@@ -17,8 +17,8 @@ import { db } from '@/db'
 import { mux } from '@/lib/mux'
 import { TRPCError } from '@trpc/server'
 import { workflow } from '@/lib/workflow'
+import { deleteMuxVideo } from '@/lib/mux-lifecycle'
 import { hasActiveAccount } from '@/lib/account-access'
-import { deleteMuxAsset, deleteMuxUpload } from '@/lib/mux-lifecycle'
 import {
   reserveMuxVideoSlot,
   releaseReservedMuxVideoSlot,
@@ -553,82 +553,26 @@ export const videosRouter = createTRPCRouter({
         })
       }
 
-      const [slot] = await db
-        .select()
-        .from(muxVideoSlots)
-        .where(eq(muxVideoSlots.videoId, input.id))
-
-      if (!slot) {
-        throw new TRPCError({
-          code: 'CONFLICT',
-          message: 'Réservation introuvable.',
-        })
-      }
-
-      if (!slot.muxAssetId) {
-        if (
-          !slot.muxUploadId ||
-          !['uploading', 'deleting'].includes(slot.status)
-        ) {
-          throw new TRPCError({
-            code: 'CONFLICT',
-            message: "L'état de l'upload doit être vérifié.",
-          })
-        }
-
-        try {
-          await deleteMuxUpload(input.id, slot.muxUploadId)
-        } catch (error) {
-          console.error('Mux upload deletion failed', {
-            videoId: input.id,
-            error,
-          })
-
-          throw new TRPCError({
-            code: 'INTERNAL_SERVER_ERROR',
-            message: "L'annulation de l'upload a échoué.",
-          })
-        }
-
-        return existingVideo
-      }
-
-      const assetId = slot.muxAssetId
-
-      const [deletingSlot] = await db
-        .update(muxVideoSlots)
-        .set({
-          status: 'deleting',
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(muxVideoSlots.videoId, input.id),
-            eq(muxVideoSlots.muxAssetId, assetId),
-            inArray(muxVideoSlots.status, ['asset_created', 'deleting']),
-          ),
-        )
-        .returning()
-
-      if (!deletingSlot) {
-        throw new TRPCError({
-          code: 'CONFLICT',
-          message: 'Impossible de supprimer cette vidéo.',
-        })
-      }
+      let deleted: boolean
 
       try {
-        await deleteMuxAsset(assetId)
+        deleted = await deleteMuxVideo(input.id)
       } catch (error) {
-        console.error('Mux video deletion failed', {
+        console.error('Video deletion failed', {
           videoId: input.id,
-          assetId,
           error,
         })
 
         throw new TRPCError({
           code: 'INTERNAL_SERVER_ERROR',
           message: "La suppression n'a pas pu être finalisée.",
+        })
+      }
+
+      if (!deleted) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: "L'état de la vidéo doit être vérifié.",
         })
       }
 
@@ -701,6 +645,7 @@ export const videosRouter = createTRPCRouter({
           and(
             eq(muxVideoSlots.videoId, videoId),
             eq(muxVideoSlots.status, 'reserved'),
+            hasActiveAccount(userId),
           ),
         )
         .returning()

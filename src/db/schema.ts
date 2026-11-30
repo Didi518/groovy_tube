@@ -172,7 +172,7 @@ export const videos = pgTable('videos', {
   visibility: videoVisibility('visibility').default('private').notNull(),
   userId: uuid('user_id')
     .references(() => users.id, {
-      onDelete: 'cascade',
+      onDelete: 'restrict',
     })
     .notNull(),
   categoryId: uuid('category_id').references(() => categories.id, {

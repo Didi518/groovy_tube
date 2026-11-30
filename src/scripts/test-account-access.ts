@@ -322,6 +322,10 @@ async function main() {
     console.log('\nAccount access test: PASSED')
   } finally {
     // Suppression exclusive des données fictives
+    await db
+      .delete(videos)
+      .where(inArray(videos.id, [publicVideoId, privateVideoId, hiddenVideoId]))
+
     await db.delete(users).where(inArray(users.id, userIds))
 
     await db
