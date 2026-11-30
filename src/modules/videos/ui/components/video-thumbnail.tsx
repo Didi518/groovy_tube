@@ -1,15 +1,15 @@
-import Image from 'next/image';
+import Image from 'next/image'
 
-import { formatDuration } from '@/lib/utils';
-import { Skeleton } from '@/components/ui/skeleton';
+import { formatDuration } from '@/lib/utils'
+import { Skeleton } from '@/components/ui/skeleton'
 
-import { THUMBNAIL_FALLBACK } from '../../constants';
+import { THUMBNAIL_FALLBACK } from '../../constants'
 
 interface VideoThumbnailProps {
-  title: string;
-  duration: number;
-  imageUrl?: string | null;
-  previewUrl?: string | null;
+  title: string
+  duration: number
+  imageUrl?: string | null
+  previewUrl?: string | null
 }
 
 export const VideoThumbnailSkeleton = () => {
@@ -17,8 +17,8 @@ export const VideoThumbnailSkeleton = () => {
     <div className="relative w-full overflow-hidden rounded-xl aspect-video">
       <Skeleton className="size-full" />
     </div>
-  );
-};
+  )
+}
 
 export const VideoThumbnail = ({
   title,
@@ -34,6 +34,7 @@ export const VideoThumbnail = ({
           alt={title}
           fill
           className="h-full w-full object-cover group-hover:opacity-0"
+          unoptimized={imageUrl?.startsWith('https://image.mux.com/')}
         />
         <Image
           unoptimized={!!previewUrl}
@@ -47,5 +48,5 @@ export const VideoThumbnail = ({
         {formatDuration(duration)}
       </div>
     </div>
-  );
-};
+  )
+}

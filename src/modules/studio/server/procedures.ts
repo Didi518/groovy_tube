@@ -3,6 +3,7 @@ import { TRPCError } from '@trpc/server'
 import { and, desc, eq, getTableColumns, lt, or } from 'drizzle-orm'
 
 import { db } from '@/db'
+import { getMuxPlaybackTokens, signMuxImages } from '@/lib/mux-signing'
 import { createTRPCRouter, protectedProcedure } from '@/trpc/init'
 import {
   comments,
@@ -31,7 +32,10 @@ export const studioRouter = createTRPCRouter({
         })
       }
 
-      return video
+      return {
+        ...(await signMuxImages(video)),
+        tokens: await getMuxPlaybackTokens(video.muxPlaybackId),
+      }
     }),
 
   getMany: protectedProcedure
@@ -91,7 +95,7 @@ export const studioRouter = createTRPCRouter({
         : null
 
       return {
-        items,
+        items: await Promise.all(items.map(signMuxImages)),
         nextCursor,
       }
     }),

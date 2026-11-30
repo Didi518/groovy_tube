@@ -414,6 +414,9 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
                           className="object-cover"
                           fill
                           alt="miniature"
+                          unoptimized={video.thumbnailUrl?.startsWith(
+                            'https://image.mux.com/',
+                          )}
                         />
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -488,7 +491,10 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
                 <div className="aspect-video overflow-hidden relative">
                   <VideoPlayer
                     playbackId={video.muxPlaybackId}
-                    thumbnailUrl={video.thumbnailUrl}
+                    thumbnailUrl={
+                      video.thumbnailKey ? video.thumbnailUrl : null
+                    }
+                    tokens={video.tokens}
                   />
                 </div>
                 <div className="p-4 flex flex-col gap-y-6">

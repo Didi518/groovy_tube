@@ -1,17 +1,17 @@
-import Image from 'next/image';
-import { useMemo } from 'react';
-import { ListVideoIcon, PlayIcon } from 'lucide-react';
+import Image from 'next/image'
+import { useMemo } from 'react'
+import { ListVideoIcon, PlayIcon } from 'lucide-react'
 
-import { cn } from '@/lib/utils';
-import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils'
+import { Skeleton } from '@/components/ui/skeleton'
 
-import { THUMBNAIL_FALLBACK } from '@/modules/videos/constants';
+import { THUMBNAIL_FALLBACK } from '@/modules/videos/constants'
 
 interface PlaylistThumbnailProps {
-  title: string;
-  videoCount: number;
-  className?: string;
-  imageUrl?: string | null;
+  title: string
+  videoCount: number
+  className?: string
+  imageUrl?: string | null
 }
 
 export const PlaylistThumbnailSkeleton = () => {
@@ -19,8 +19,8 @@ export const PlaylistThumbnailSkeleton = () => {
     <div className="relative w-full overflow-hidden rounded-xl aspect-video">
       <Skeleton className="size-full" />
     </div>
-  );
-};
+  )
+}
 
 export const PlaylistThumbnail = ({
   title,
@@ -31,8 +31,8 @@ export const PlaylistThumbnail = ({
   const compactViews = useMemo(() => {
     return Intl.NumberFormat('fr', {
       notation: 'compact',
-    }).format(videoCount);
-  }, [videoCount]);
+    }).format(videoCount)
+  }, [videoCount])
 
   return (
     <div className={cn('relative pt-3', className)}>
@@ -53,6 +53,7 @@ export const PlaylistThumbnail = ({
             alt={title}
             className="w-full h-full object-cover"
             fill
+            unoptimized={imageUrl?.startsWith('https://image.mux.com/')}
           />
           <div className="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
             <div className="flex items-center gap-x-2">
@@ -67,5 +68,5 @@ export const PlaylistThumbnail = ({
         {compactViews} {videoCount <= 1 ? 'vidéo' : 'vidéos'}
       </div>
     </div>
-  );
-};
+  )
+}

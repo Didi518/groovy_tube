@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { and, desc, eq, getTableColumns, ilike, lt, or } from 'drizzle-orm'
 
 import { db } from '@/db'
+import { signMuxImages } from '@/lib/mux-signing'
 import { hasActiveAccount } from '@/lib/account-access'
 import { baseProcedure, createTRPCRouter } from '@/trpc/init'
 import { users, videoReactions, videos, videoViews } from '@/db/schema'
@@ -74,7 +75,7 @@ export const searchRouter = createTRPCRouter({
         : null
 
       return {
-        items,
+        items: await Promise.all(items.map(signMuxImages)),
         nextCursor,
       }
     }),

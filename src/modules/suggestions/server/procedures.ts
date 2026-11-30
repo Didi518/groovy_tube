@@ -12,6 +12,7 @@ import {
 } from 'drizzle-orm'
 
 import { db } from '@/db'
+import { signMuxImages } from '@/lib/mux-signing'
 import { hasActiveAccount } from '@/lib/account-access'
 import { createTRPCRouter, baseProcedure } from '@/trpc/init'
 import { users, videoReactions, videos, videoViews } from '@/db/schema'
@@ -112,7 +113,7 @@ export const suggestionsRouter = createTRPCRouter({
         : null
 
       return {
-        items,
+        items: await Promise.all(items.map(signMuxImages)),
         nextCursor,
       }
     }),

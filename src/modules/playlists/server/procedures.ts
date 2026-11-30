@@ -3,6 +3,7 @@ import { TRPCError } from '@trpc/server'
 import { and, desc, eq, getTableColumns, lt, or, sql } from 'drizzle-orm'
 
 import { db } from '@/db'
+import { signMuxImages, signMuxImageUrl } from '@/lib/mux-signing'
 import { assertVideoAccess } from '@/lib/video-access'
 import { hasActiveAccount } from '@/lib/account-access'
 import { createTRPCRouter, protectedProcedure } from '@/trpc/init'
@@ -152,7 +153,7 @@ export const playlistsRouter = createTRPCRouter({
         : null
 
       return {
-        items,
+        items: await Promise.all(items.map(signMuxImages)),
         nextCursor,
       }
     }),
@@ -424,7 +425,12 @@ export const playlistsRouter = createTRPCRouter({
         : null
 
       return {
-        items,
+        items: await Promise.all(
+          items.map(async (item) => ({
+            ...item,
+            thumbnailUrl: await signMuxImageUrl(item.thumbnailUrl),
+          })),
+        ),
         nextCursor,
       }
     }),
@@ -541,7 +547,7 @@ export const playlistsRouter = createTRPCRouter({
         : null
 
       return {
-        items,
+        items: await Promise.all(items.map(signMuxImages)),
         nextCursor,
       }
     }),
@@ -626,7 +632,7 @@ export const playlistsRouter = createTRPCRouter({
         : null
 
       return {
-        items,
+        items: await Promise.all(items.map(signMuxImages)),
         nextCursor,
       }
     }),

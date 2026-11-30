@@ -19,6 +19,7 @@ import { TRPCError } from '@trpc/server'
 import { workflow } from '@/lib/workflow'
 import { deleteMuxVideo } from '@/lib/mux-lifecycle'
 import { hasActiveAccount } from '@/lib/account-access'
+import { getMuxPlaybackTokens, signMuxImages } from '@/lib/mux-signing'
 import {
   baseProcedure,
   createTRPCRouter,
@@ -121,7 +122,7 @@ export const videosRouter = createTRPCRouter({
         : null
 
       return {
-        items,
+        items: await Promise.all(items.map(signMuxImages)),
         nextCursor,
       }
     }),
@@ -197,7 +198,7 @@ export const videosRouter = createTRPCRouter({
         : null
 
       return {
-        items,
+        items: await Promise.all(items.map(signMuxImages)),
         nextCursor,
       }
     }),
@@ -272,7 +273,7 @@ export const videosRouter = createTRPCRouter({
         : null
 
       return {
-        items,
+        items: await Promise.all(items.map(signMuxImages)),
         nextCursor,
       }
     }),
@@ -368,7 +369,10 @@ export const videosRouter = createTRPCRouter({
         })
       }
 
-      return existingVideo
+      return {
+        ...(await signMuxImages(existingVideo)),
+        tokens: await getMuxPlaybackTokens(existingVideo.muxPlaybackId),
+      }
     }),
 
   generateDescription: protectedProcedure
@@ -648,14 +652,14 @@ export const videosRouter = createTRPCRouter({
       }
 
       throw error
-    } 
+    }
 
     try {
       const upload = await mux.video.uploads.create(
         {
           new_asset_settings: {
             passthrough: videoId,
-            playback_policies: ['public'],
+            playback_policies: ['signed'],
             video_quality: 'basic',
             max_resolution_tier: '1080p',
             inputs: [
