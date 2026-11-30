@@ -575,18 +575,14 @@ export const videosRouter = createTRPCRouter({
     const upload = await mux.video.uploads.create({
       new_asset_settings: {
         passthrough: userId,
-        playback_policy: ['public'],
-        mp4_support: 'standard',
-        input: [
+        playback_policies: ['public'],
+        video_quality: 'basic',
+        max_resolution_tier: '1080p',
+        inputs: [
           {
             generated_subtitles: [
               {
-                language_code: 'fr',
-                name: 'Français',
-              },
-              {
-                language_code: 'en',
-                name: 'English',
+                language_code: 'auto',
               },
             ],
           },
@@ -606,7 +602,7 @@ export const videosRouter = createTRPCRouter({
       .returning()
 
     return {
-      video: video,
+      video,
       url: upload.url,
     }
   }),
