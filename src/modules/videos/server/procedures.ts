@@ -20,14 +20,15 @@ import { workflow } from '@/lib/workflow'
 import { deleteMuxVideo } from '@/lib/mux-lifecycle'
 import { hasActiveAccount } from '@/lib/account-access'
 import {
-  reserveMuxVideoSlot,
-  releaseReservedMuxVideoSlot,
-} from '@/lib/mux-quota'
-import {
   baseProcedure,
   createTRPCRouter,
   protectedProcedure,
 } from '@/trpc/init'
+import {
+  prepareMuxVideo,
+  reserveMuxVideoSlot,
+  releaseReservedMuxVideoSlot,
+} from '@/lib/mux-quota'
 import {
   muxVideoSlots,
   subscriptions,
@@ -628,40 +629,16 @@ export const videosRouter = createTRPCRouter({
     await reserveMuxVideoSlot(videoId)
 
     try {
-      await db.insert(videos).values({
-        id: videoId,
-        userId,
-        title: 'Sans titre',
-        muxStatus: 'waiting',
-      })
+      const prepared = await prepareMuxVideo(videoId, userId)
 
-      const [slot] = await db
-        .update(muxVideoSlots)
-        .set({
-          status: 'creating_upload',
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(muxVideoSlots.videoId, videoId),
-            eq(muxVideoSlots.status, 'reserved'),
-            hasActiveAccount(userId),
-          ),
-        )
-        .returning()
-
-      if (!slot) {
+      if (!prepared) {
         throw new TRPCError({
-          code: 'INTERNAL_SERVER_ERROR',
-          message: "La réservation de l'upload a échoué.",
+          code: 'CONFLICT',
+          message: "La préparation de l'upload a échoué.",
         })
       }
     } catch (error) {
       try {
-        await db
-          .delete(videos)
-          .where(and(eq(videos.id, videoId), eq(videos.userId, userId)))
-
         await releaseReservedMuxVideoSlot(videoId)
       } catch (cleanupError) {
         console.error('Mux reservation cleanup failed', {
@@ -671,7 +648,7 @@ export const videosRouter = createTRPCRouter({
       }
 
       throw error
-    }
+    } 
 
     try {
       const upload = await mux.video.uploads.create(

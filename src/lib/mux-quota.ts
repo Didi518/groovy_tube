@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { TRPCError } from '@trpc/server'
-import { and, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, eq, inArray, isNull, lt, notExists, or, sql } from 'drizzle-orm'
 
 import { db } from '@/db'
-import { muxVideoSlots } from '@/db/schema'
+import { muxVideoSlots, videos } from '@/db/schema'
+import { hasActiveAccount } from '@/lib/account-access'
 
 export const MAX_MUX_VIDEOS = 10
 
@@ -94,4 +95,62 @@ export async function syncMuxAssetSlot(data: {
     .returning()
 
   return slot ?? null
+}
+
+export async function prepareMuxVideo(videoId: string, userId: string) {
+  const result = await db.execute(sql`
+    WITH claimed_slot AS (
+      UPDATE ${muxVideoSlots}
+      SET
+        status = 'creating_upload',
+        updated_at = NOW()
+      WHERE video_id = ${videoId}::uuid
+        AND status = 'reserved'
+        AND mux_asset_id IS NULL
+        AND mux_upload_id IS NULL
+        AND ${hasActiveAccount(userId)}
+      RETURNING video_id
+    )
+    INSERT INTO ${videos} (
+      id,
+      user_id,
+      title,
+      mux_status
+    )
+    SELECT
+      video_id,
+      ${userId}::uuid,
+      'Sans titre',
+      'waiting'
+    FROM claimed_slot
+    RETURNING id
+  `)
+
+  return result.rows.length === 1
+}
+
+export async function releaseAbandonedMuxVideoSlot(
+  videoId: string,
+  cutoff: Date,
+) {
+  const [releasedSlot] = await db
+    .delete(muxVideoSlots)
+    .where(
+      and(
+        eq(muxVideoSlots.videoId, videoId),
+        eq(muxVideoSlots.status, 'reserved'),
+        isNull(muxVideoSlots.muxAssetId),
+        isNull(muxVideoSlots.muxUploadId),
+        lt(muxVideoSlots.updatedAt, cutoff),
+        notExists(
+          db
+            .select({ id: videos.id })
+            .from(videos)
+            .where(eq(videos.id, videoId)),
+        ),
+      ),
+    )
+    .returning({ slot: muxVideoSlots.slot })
+
+  return Boolean(releasedSlot)
 }
