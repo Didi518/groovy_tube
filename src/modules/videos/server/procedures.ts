@@ -17,6 +17,7 @@ import { db } from '@/db'
 import { mux } from '@/lib/mux'
 import { TRPCError } from '@trpc/server'
 import { workflow } from '@/lib/workflow'
+import { robotsRatelimit } from '@/lib/ratelimit'
 import { deleteMuxVideo } from '@/lib/mux-lifecycle'
 import { hasActiveAccount } from '@/lib/account-access'
 import { getMuxPlaybackTokens, signMuxImages } from '@/lib/mux-signing'
@@ -39,6 +40,46 @@ import {
   videoUpdateSchema,
   videoViews,
 } from '@/db/schema'
+
+async function getRobotsVideo(videoId: string, userId: string) {
+  if (process.env.MUX_ROBOTS_ENABLED !== 'true') {
+    throw new TRPCError({
+      code: 'FORBIDDEN',
+      message: 'Les fonctionnalités IA sont temporairement désactivées.',
+    })
+  }
+
+  const [video] = await db
+    .select()
+    .from(videos)
+    .where(
+      and(
+        eq(videos.id, videoId),
+        eq(videos.userId, userId),
+        hasActiveAccount(userId),
+      ),
+    )
+
+  if (!video) {
+    throw new TRPCError({
+      code: 'NOT_FOUND',
+      message: 'Vidéo introuvable',
+    })
+  }
+
+  if (!video.muxAssetId || video.muxStatus !== 'ready') {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: "La vidéo n'est pas encore prête.",
+    })
+  }
+
+  return {
+    id: video.id,
+    assetId: video.muxAssetId,
+    captionsReady: video.muxTrackStatus === 'ready',
+  }
+}
 
 export const videosRouter = createTRPCRouter({
   getManySubscribed: protectedProcedure
@@ -375,32 +416,6 @@ export const videosRouter = createTRPCRouter({
       }
     }),
 
-  generateDescription: protectedProcedure
-    .input(z.object({ id: z.uuid() }))
-    .mutation(async ({ ctx, input }) => {
-      const { id: userId } = ctx.user
-
-      const { workflowRunId } = await workflow.trigger({
-        url: `${process.env.UPSTASH_WORKFLOW_URL}/api/videos/workflows/description`,
-        body: { userId, videoId: input.id },
-      })
-
-      return workflowRunId
-    }),
-
-  generateTitle: protectedProcedure
-    .input(z.object({ id: z.uuid() }))
-    .mutation(async ({ ctx, input }) => {
-      const { id: userId } = ctx.user
-
-      const { workflowRunId } = await workflow.trigger({
-        url: `${process.env.UPSTASH_WORKFLOW_URL}/api/videos/workflows/title`,
-        body: { userId, videoId: input.id },
-      })
-
-      return workflowRunId
-    }),
-
   generateThumbnail: protectedProcedure
     .input(z.object({ id: z.uuid(), prompt: z.string().min(10) }))
     .mutation(async ({ ctx, input }) => {
@@ -735,4 +750,66 @@ export const videosRouter = createTRPCRouter({
       })
     }
   }),
+
+  generateMetadata: protectedProcedure
+    .input(z.object({ id: z.uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const video = await getRobotsVideo(input.id, ctx.user.id)
+
+      if (!video.captionsReady) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Les sous-titres ne sont pas disponibles.',
+        })
+      }
+
+      const { success } = await robotsRatelimit.limit('global')
+
+      if (!success) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: 'La limite quotidienne de générations IA est atteinte.',
+        })
+      }
+
+      const job = await mux.robots.jobs.summarize.create({
+        parameters: {
+          asset_id: video.assetId,
+          output_language_code: 'fr',
+          tone: 'neutral',
+        },
+        passthrough: video.id,
+      })
+
+      return { jobId: job.id }
+    }),
+
+  getMetadataJob: protectedProcedure
+    .input(
+      z.object({
+        id: z.uuid(),
+        jobId: z.string().min(1).max(128),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const video = await getRobotsVideo(input.id, ctx.user.id)
+
+      const job = await mux.robots.jobs.summarize.retrieve(input.jobId)
+
+      if (
+        job.parameters.asset_id !== video.assetId ||
+        job.passthrough !== video.id
+      ) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'Tâche introuvable',
+        })
+      }
+
+      return {
+        status: job.status,
+        title: job.outputs?.title,
+        description: job.outputs?.description,
+      }
+    }),
 })

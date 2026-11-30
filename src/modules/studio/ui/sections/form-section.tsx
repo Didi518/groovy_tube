@@ -5,9 +5,9 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { toast } from 'sonner'
 import { useForm } from 'react-hook-form'
-import { Suspense, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ErrorBoundary } from 'react-error-boundary'
+import { Suspense, useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   CopyCheckIcon,
@@ -136,6 +136,7 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
   const [categories] = trpc.categories.getMany.useSuspenseQuery()
   const [isCopied, setIsCopied] = useState(false)
   const [thumbnailModalOpen, setThumbnailModalOpen] = useState(false)
+  const [metadataJobId, setMetadataJobId] = useState<string | null>(null)
   const [thumbnailGenerateModalOpen, setThumbnailGenerateModalOpen] =
     useState(false)
 
@@ -196,43 +197,38 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
     },
   })
 
-  const generateDescription = trpc.videos.generateDescription.useMutation({
-    onSuccess: () => {
-      toast.success('Tâche en arrière-plan démarrée', {
-        description: 'Cela peut prendre quelques instants',
-      })
+  const generateMetadata = trpc.videos.generateMetadata.useMutation({
+    onSuccess: ({ jobId }) => {
+      setMetadataJobId(jobId)
+      toast.success('Génération IA démarrée')
     },
     onError: (error) => {
-      if (
-        error.data?.code === 'TOO_MANY_REQUESTS' ||
-        error.data?.code === 'FORBIDDEN'
-      ) {
-        toast.error(error.message)
-        return
-      }
-
-      toast.error('Une erreur est survenue')
+      toast.error(error.message)
     },
   })
 
-  const generateTitle = trpc.videos.generateTitle.useMutation({
-    onSuccess: () => {
-      toast.success('Tâche en arrière-plan démarrée', {
-        description: 'Cela peut prendre quelques instants',
-      })
+  const metadataJob = trpc.videos.getMetadataJob.useQuery(
+    {
+      id: videoId,
+      jobId: metadataJobId ?? '',
     },
-    onError: (error) => {
-      if (
-        error.data?.code === 'TOO_MANY_REQUESTS' ||
-        error.data?.code === 'FORBIDDEN'
-      ) {
-        toast.error(error.message)
-        return
-      }
+    {
+      enabled: !!metadataJobId,
+      retry: false,
+      refetchOnWindowFocus: false,
+      refetchInterval: (query) => {
+        if (query.state.status === 'error') return false
 
-      toast.error('Une erreur est survenue')
+        const status = query.state.data?.status
+
+        return !status || status === 'pending' || status === 'processing'
+          ? 3000
+          : false
+      },
     },
-  })
+  )
+
+  const isGeneratingMetadata = generateMetadata.isPending || !!metadataJobId
 
   const restoreThumbnail = trpc.videos.restoreThumbnail.useMutation({
     onSuccess: () => {
@@ -257,6 +253,44 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
     resolver: zodResolver(videoUpdateSchema),
     defaultValues: video,
   })
+
+  useEffect(() => {
+    if (!metadataJobId) return
+
+    if (metadataJob.isError) {
+      toast.error('Impossible de récupérer le résultat IA')
+      setMetadataJobId(null)
+      return
+    }
+
+    const result = metadataJob.data
+
+    if (!result) return
+
+    if (result.status === 'completed') {
+      if (result.title !== undefined) {
+        form.setValue('title', result.title, {
+          shouldDirty: true,
+          shouldValidate: true,
+        })
+      }
+
+      if (result.description !== undefined) {
+        form.setValue('description', result.description, {
+          shouldDirty: true,
+          shouldValidate: true,
+        })
+      }
+
+      toast.success('Métadonnées générées')
+      setMetadataJobId(null)
+    }
+
+    if (result.status === 'errored' || result.status === 'cancelled') {
+      toast.error("La génération IA n'a pas abouti")
+      setMetadataJobId(null)
+    }
+  }, [metadataJobId, metadataJob.data, metadataJob.isError, form])
 
   const onSubmit = (data: z.infer<typeof videoUpdateSchema>) => {
     update.mutateAsync(data)
@@ -338,13 +372,19 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
                           size="icon"
                           variant="outline"
                           type="button"
+                          title="Générer le titre et la description par IA"
+                          aria-label="Générer le titre et la description par IA"
                           className="rounded-full size-6 [&_svg]:size-3"
-                          onClick={() => generateTitle.mutate({ id: videoId })}
+                          onClick={() =>
+                            generateMetadata.mutate({ id: videoId })
+                          }
                           disabled={
-                            generateTitle.isPending || !video.muxTrackId
+                            isGeneratingMetadata ||
+                            video.muxStatus !== 'ready' ||
+                            video.muxTrackStatus !== 'ready'
                           }
                         >
-                          {generateTitle.isPending ? (
+                          {isGeneratingMetadata ? (
                             <Loader2Icon className="animate-spin" />
                           ) : (
                             <SparklesIcon />
@@ -366,29 +406,7 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>
-                      <div className="flex items-center gap-x-2">
-                        Description
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          type="button"
-                          className="rounded-full size-6 [&_svg]:size-3"
-                          onClick={() =>
-                            generateDescription.mutate({ id: videoId })
-                          }
-                          disabled={
-                            generateDescription.isPending || !video.muxTrackId
-                          }
-                        >
-                          {generateDescription.isPending ? (
-                            <Loader2Icon className="animate-spin" />
-                          ) : (
-                            <SparklesIcon />
-                          )}
-                        </Button>
-                      </div>
-                    </FormLabel>
+                    <FormLabel>Description</FormLabel>
                     <FormControl>
                       <Textarea
                         {...field}
@@ -396,6 +414,7 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
                         rows={10}
                         className="resize-none pr-10"
                         placeholder="Ajoutez une description à votre vidéo"
+                        disabled={isGeneratingMetadata}
                       />
                     </FormControl>
                   </FormItem>
@@ -414,9 +433,6 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
                           className="object-cover"
                           fill
                           alt="miniature"
-                          unoptimized={video.thumbnailUrl?.startsWith(
-                            'https://image.mux.com/',
-                          )}
                         />
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
