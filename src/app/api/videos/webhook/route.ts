@@ -1,17 +1,22 @@
-import { eq } from 'drizzle-orm'
 import { headers } from 'next/headers'
-import { UTApi } from 'uploadthing/server'
+import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import type {
   VideoAssetCreatedWebhookEvent,
   VideoAssetDeletedWebhookEvent,
   VideoAssetErroredWebhookEvent,
   VideoAssetReadyWebhookEvent,
   VideoAssetTrackReadyWebhookEvent,
+  VideoUploadCancelledWebhookEvent,
 } from '@mux/ts/resources/webhooks/webhooks'
 
 import { db } from '@/db'
 import { mux } from '@/lib/mux'
 import { videos } from '@/db/schema'
+import { syncMuxAssetSlot } from '@/lib/mux-quota'
+import {
+  finalizeDeletedMuxAsset,
+  finalizeInactiveMuxUpload,
+} from '@/lib/mux-lifecycle'
 
 const SIGNING_SECRET = process.env.MUX_WEBHOOK_SECRET
 
@@ -21,6 +26,7 @@ type WebhookEvent =
   | VideoAssetErroredWebhookEvent
   | VideoAssetTrackReadyWebhookEvent
   | VideoAssetDeletedWebhookEvent
+  | VideoUploadCancelledWebhookEvent
 
 export const POST = async (request: Request) => {
   if (!SIGNING_SECRET) {
@@ -54,19 +60,31 @@ export const POST = async (request: Request) => {
     case 'video.asset.created': {
       const data = payload.data as VideoAssetCreatedWebhookEvent['data']
 
-      if (!data.upload_id) {
-        return new Response("ID de l'upload introuvable", { status: 400 })
-      }
+      const slot = await syncMuxAssetSlot(data)
 
-      console.log('Création de la vidéo: ', { uploadId: data.upload_id })
+      if (!slot) {
+        console.warn('Mux asset without matching slot', {
+          assetId: data.id,
+        })
+        break
+      }
 
       await db
         .update(videos)
         .set({
           muxAssetId: data.id,
-          muxStatus: data.status,
+          muxUploadId: slot.muxUploadId,
+          muxStatus: sql`
+        CASE
+          WHEN ${videos.muxStatus} IN ('ready', 'errored')
+          THEN ${videos.muxStatus}
+          ELSE ${data.status}
+        END
+      `,
+          updatedAt: new Date(),
         })
-        .where(eq(videos.muxUploadId, data.upload_id))
+        .where(eq(videos.id, slot.videoId))
+
       break
     }
 
@@ -74,31 +92,26 @@ export const POST = async (request: Request) => {
       const data = payload.data as VideoAssetReadyWebhookEvent['data']
       const playbackId = data.playback_ids?.[0]?.id
 
-      if (!data.upload_id) {
-        return new Response("ID d'upload introuvable", { status: 400 })
+      const slot = await syncMuxAssetSlot(data)
+
+      if (!slot) {
+        console.warn('Ready Mux asset without matching slot', {
+          assetId: data.id,
+        })
+        break
       }
 
       if (!playbackId) {
-        return new Response('Id de lecture introuvable', { status: 400 })
+        return new Response('Id de lecture introuvable', {
+          status: 400,
+        })
       }
 
-      const tempThumbnailUrl = `https://image.mux.com/${playbackId}/thumbnail.jpg`
-      const tempPreviewUrl = `https://image.mux.com/${playbackId}/animated.gif`
+      const thumbnailUrl = `https://image.mux.com/${playbackId}/thumbnail.jpg`
+
+      const previewUrl = `https://image.mux.com/${playbackId}/animated.gif`
+
       const duration = data.duration ? Math.round(data.duration * 1000) : 0
-
-      const utapi = new UTApi()
-      const [uploadedThumbnail, uploadedPreview] =
-        await utapi.uploadFilesFromUrl([tempThumbnailUrl, tempPreviewUrl])
-
-      if (!uploadedThumbnail.data || !uploadedPreview.data) {
-        return new Response(
-          'Echec lors du chargement de la miniature ou de la prévisualisation',
-          { status: 500 },
-        )
-      }
-
-      const { key: thumbnailKey, url: thumbnailUrl } = uploadedThumbnail.data
-      const { key: previewKey, url: previewUrl } = uploadedPreview.data
 
       await db
         .update(videos)
@@ -106,42 +119,56 @@ export const POST = async (request: Request) => {
           muxStatus: data.status,
           muxPlaybackId: playbackId,
           muxAssetId: data.id,
-          thumbnailUrl,
-          thumbnailKey,
-          previewUrl,
-          previewKey,
+          muxUploadId: slot.muxUploadId,
+          thumbnailUrl: sql<string>`
+        COALESCE(${videos.thumbnailUrl}, ${thumbnailUrl})
+      `,
+          previewUrl: sql<string>`
+        COALESCE(${videos.previewUrl}, ${previewUrl})
+      `,
           duration,
+          updatedAt: new Date(),
         })
-        .where(eq(videos.muxUploadId, data.upload_id))
+        .where(
+          and(
+            eq(videos.id, slot.videoId),
+            or(isNull(videos.muxAssetId), eq(videos.muxAssetId, data.id)),
+          ),
+        )
+
       break
     }
 
     case 'video.asset.errored': {
       const data = payload.data as VideoAssetErroredWebhookEvent['data']
 
-      if (!data.upload_id) {
-        return new Response("ID d'upload introuvable", { status: 400 })
+      const slot = await syncMuxAssetSlot(data)
+
+      if (!slot) {
+        console.warn('Errored Mux asset without matching slot', {
+          assetId: data.id,
+        })
+        break
       }
 
       await db
         .update(videos)
         .set({
+          muxAssetId: data.id,
+          muxUploadId: slot.muxUploadId,
           muxStatus: data.status,
+          updatedAt: new Date(),
         })
-        .where(eq(videos.muxUploadId, data.upload_id))
+        .where(eq(videos.id, slot.videoId))
+
       break
     }
 
     case 'video.asset.deleted': {
       const data = payload.data as VideoAssetDeletedWebhookEvent['data']
 
-      if (!data.upload_id) {
-        return new Response("ID d'upload introuvable", { status: 400 })
-      }
+      await finalizeDeletedMuxAsset(data.id)
 
-      console.log('Suppression de la vidéo: ', { uploadId: data.upload_id })
-
-      await db.delete(videos).where(eq(videos.muxUploadId, data.upload_id))
       break
     }
 
@@ -167,6 +194,16 @@ export const POST = async (request: Request) => {
           muxTrackStatus: status,
         })
         .where(eq(videos.muxAssetId, assetId))
+      break
+    }
+
+    case 'video.upload.cancelled': {
+      const data = payload.data as VideoUploadCancelledWebhookEvent['data']
+
+      if (data.status === 'cancelled' && !data.asset_id) {
+        await finalizeInactiveMuxUpload(data.id)
+      }
+
       break
     }
   }

@@ -14,7 +14,8 @@ import {
 } from 'drizzle-orm'
 
 import { db } from '@/db'
-import { assertVideoAccess } from '@/lib/video-access'
+import { hasActiveAccount } from '@/lib/account-access'
+import { assertVideoAccess, hasVisibleCommentThread } from '@/lib/video-access'
 import { commentReactions, comments, users } from '@/db/schema'
 import {
   baseProcedure,
@@ -69,6 +70,7 @@ export const commentsRouter = createTRPCRouter({
           and(
             inArray(comments.id, parentId ? [parentId] : []),
             eq(comments.videoId, videoId),
+            hasActiveAccount(comments.userId),
           ),
         )
 
@@ -148,7 +150,13 @@ export const commentsRouter = createTRPCRouter({
             count: count(comments.id).as('count'),
           })
           .from(comments)
-          .where(isNotNull(comments.parentId))
+          .where(
+            and(
+              isNotNull(comments.parentId),
+              eq(comments.videoId, videoId),
+              hasVisibleCommentThread(),
+            ),
+          )
           .groupBy(comments.parentId),
       )
 
@@ -158,12 +166,7 @@ export const commentsRouter = createTRPCRouter({
             count: count(),
           })
           .from(comments)
-          .where(
-            and(
-              eq(comments.videoId, videoId),
-              // isNull(comments.parentId),
-            ),
-          ),
+          .where(and(eq(comments.videoId, videoId), hasVisibleCommentThread())),
         db
           .with(viewerReactions, replies)
           .select({
@@ -190,6 +193,7 @@ export const commentsRouter = createTRPCRouter({
           .where(
             and(
               eq(comments.videoId, videoId),
+              hasVisibleCommentThread(),
               parentId
                 ? eq(comments.parentId, parentId)
                 : isNull(comments.parentId),

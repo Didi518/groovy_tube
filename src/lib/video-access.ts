@@ -1,8 +1,10 @@
 import { TRPCError } from '@trpc/server'
-import { and, eq, or } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
+import { and, eq, exists, isNull, or } from 'drizzle-orm'
 
 import { db } from '@/db'
 import { comments, videos } from '@/db/schema'
+import { hasActiveAccount } from '@/lib/account-access'
 
 export const assertVideoAccess = async (
   videoId: string,
@@ -14,6 +16,7 @@ export const assertVideoAccess = async (
     .where(
       and(
         eq(videos.id, videoId),
+        hasActiveAccount(videos.userId),
         or(
           eq(videos.visibility, 'public'),
           userId ? eq(videos.userId, userId) : undefined,
@@ -41,6 +44,8 @@ export const assertCommentAccess = async (
     .where(
       and(
         eq(comments.id, commentId),
+        hasActiveAccount(videos.userId),
+        hasVisibleCommentThread(),
         or(
           eq(videos.visibility, 'public'),
           userId ? eq(videos.userId, userId) : undefined,
@@ -55,4 +60,28 @@ export const assertCommentAccess = async (
       message: 'Commentaire introuvable',
     })
   }
+}
+
+export function hasVisibleCommentThread() {
+  const parentComment = alias(comments, 'parent_comment')
+
+  return and(
+    hasActiveAccount(comments.userId),
+    or(
+      isNull(comments.parentId),
+      exists(
+        db
+          .select({ id: parentComment.id })
+          .from(parentComment)
+          .where(
+            and(
+              eq(parentComment.id, comments.parentId),
+              eq(parentComment.videoId, comments.videoId),
+              isNull(parentComment.parentId),
+              hasActiveAccount(parentComment.userId),
+            ),
+          ),
+      ),
+    ),
+  )
 }

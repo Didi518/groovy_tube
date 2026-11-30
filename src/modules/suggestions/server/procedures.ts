@@ -12,6 +12,7 @@ import {
 } from 'drizzle-orm'
 
 import { db } from '@/db'
+import { hasActiveAccount } from '@/lib/account-access'
 import { createTRPCRouter, baseProcedure } from '@/trpc/init'
 import { users, videoReactions, videos, videoViews } from '@/db/schema'
 
@@ -44,6 +45,7 @@ export const suggestionsRouter = createTRPCRouter({
         .where(
           and(
             eq(videos.id, videoId),
+            hasActiveAccount(videos.userId),
             or(
               eq(videos.visibility, 'public'),
               user ? eq(videos.userId, user.id) : undefined,
@@ -84,6 +86,7 @@ export const suggestionsRouter = createTRPCRouter({
           and(
             not(eq(videos.id, existingVideo.id)),
             eq(videos.visibility, 'public'),
+            hasActiveAccount(videos.userId),
             existingVideo.categoryId
               ? eq(videos.categoryId, existingVideo.categoryId)
               : undefined,

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
 import { UTApi } from 'uploadthing/server'
 import {
   and,
@@ -7,6 +8,7 @@ import {
   getTableColumns,
   inArray,
   isNotNull,
+  isNull,
   lt,
   or,
 } from 'drizzle-orm'
@@ -15,12 +17,19 @@ import { db } from '@/db'
 import { mux } from '@/lib/mux'
 import { TRPCError } from '@trpc/server'
 import { workflow } from '@/lib/workflow'
+import { hasActiveAccount } from '@/lib/account-access'
+import { deleteMuxAsset, deleteMuxUpload } from '@/lib/mux-lifecycle'
+import {
+  reserveMuxVideoSlot,
+  releaseReservedMuxVideoSlot,
+} from '@/lib/mux-quota'
 import {
   baseProcedure,
   createTRPCRouter,
   protectedProcedure,
 } from '@/trpc/init'
 import {
+  muxVideoSlots,
   subscriptions,
   users,
   videoReactions,
@@ -85,6 +94,7 @@ export const videosRouter = createTRPCRouter({
         .where(
           and(
             eq(videos.visibility, 'public'),
+            hasActiveAccount(videos.userId),
             cursor
               ? or(
                   lt(videos.updatedAt, cursor.updatedAt),
@@ -160,6 +170,7 @@ export const videosRouter = createTRPCRouter({
         .where(
           and(
             eq(videos.visibility, 'public'),
+            hasActiveAccount(videos.userId),
             cursor
               ? or(
                   lt(viewCountSubquery, cursor.viewCount),
@@ -232,6 +243,7 @@ export const videosRouter = createTRPCRouter({
         .where(
           and(
             eq(videos.visibility, 'public'),
+            hasActiveAccount(videos.userId),
             userId ? eq(videos.userId, userId) : undefined,
             categoryId ? eq(videos.categoryId, categoryId) : undefined,
             cursor
@@ -304,7 +316,10 @@ export const videosRouter = createTRPCRouter({
             ...getTableColumns(users),
             subscriberCount: db.$count(
               subscriptions,
-              eq(subscriptions.creatorId, users.id),
+              and(
+                eq(subscriptions.creatorId, users.id),
+                hasActiveAccount(subscriptions.viewerId),
+              ),
             ),
             viewerSubscribed: isNotNull(viewerSubscriptions.viewerId).mapWith(
               Boolean,
@@ -337,6 +352,7 @@ export const videosRouter = createTRPCRouter({
         .where(
           and(
             eq(videos.id, input.id),
+            hasActiveAccount(videos.userId),
             or(
               eq(videos.visibility, 'public'),
               userId ? eq(videos.userId, userId) : undefined,
@@ -469,19 +485,6 @@ export const videosRouter = createTRPCRouter({
         })
       }
 
-      if (existingVideo.thumbnailKey) {
-        const utapi = new UTApi()
-
-        await utapi.deleteFiles(existingVideo.thumbnailKey)
-        await db
-          .update(videos)
-          .set({
-            thumbnailKey: null,
-            thumbnailUrl: null,
-          })
-          .where(and(eq(videos.id, input.id), eq(videos.userId, userId)))
-      }
-
       if (!existingVideo.muxPlaybackId) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
@@ -489,28 +492,46 @@ export const videosRouter = createTRPCRouter({
         })
       }
 
-      const utapi = new UTApi()
-
-      const tempThumbnailUrl = `https://image.mux.com/${existingVideo.muxPlaybackId}/thumbnail.jpg`
-      const uploadedThumbnail = await utapi.uploadFilesFromUrl(tempThumbnailUrl)
-
-      if (!uploadedThumbnail.data) {
-        throw new TRPCError({
-          code: 'INTERNAL_SERVER_ERROR',
-          message: "Erreur lors de l'upload de la miniature",
-        })
-      }
-
-      const { key: thumbnailKey, url: thumbnailUrl } = uploadedThumbnail.data
+      const thumbnailUrl = `https://image.mux.com/${existingVideo.muxPlaybackId}/thumbnail.jpg`
 
       const [updatedVideo] = await db
         .update(videos)
         .set({
           thumbnailUrl,
-          thumbnailKey,
+          thumbnailKey: null,
+          updatedAt: new Date(),
         })
-        .where(and(eq(videos.id, input.id), eq(videos.userId, userId)))
+        .where(
+          and(
+            eq(videos.id, input.id),
+            eq(videos.userId, userId),
+            eq(videos.muxPlaybackId, existingVideo.muxPlaybackId),
+            existingVideo.thumbnailKey
+              ? eq(videos.thumbnailKey, existingVideo.thumbnailKey)
+              : isNull(videos.thumbnailKey),
+          ),
+        )
         .returning()
+
+      if (!updatedVideo) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'La vidéo a été modifiée. Veuillez réessayer.',
+        })
+      }
+
+      if (existingVideo.thumbnailKey) {
+        try {
+          const utapi = new UTApi()
+          await utapi.deleteFiles(existingVideo.thumbnailKey)
+        } catch (error) {
+          console.error('Thumbnail cleanup failed', {
+            videoId: input.id,
+            thumbnailKey: existingVideo.thumbnailKey,
+            error,
+          })
+        }
+      }
 
       return updatedVideo
     }),
@@ -520,19 +541,98 @@ export const videosRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const { id: userId } = ctx.user
 
-      const [removedVideo] = await db
-        .delete(videos)
+      const [existingVideo] = await db
+        .select()
+        .from(videos)
         .where(and(eq(videos.id, input.id), eq(videos.userId, userId)))
-        .returning()
 
-      if (!removedVideo) {
+      if (!existingVideo) {
         throw new TRPCError({
           code: 'NOT_FOUND',
           message: 'Vidéo introuvable',
         })
       }
 
-      return removedVideo
+      const [slot] = await db
+        .select()
+        .from(muxVideoSlots)
+        .where(eq(muxVideoSlots.videoId, input.id))
+
+      if (!slot) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'Réservation introuvable.',
+        })
+      }
+
+      if (!slot.muxAssetId) {
+        if (
+          !slot.muxUploadId ||
+          !['uploading', 'deleting'].includes(slot.status)
+        ) {
+          throw new TRPCError({
+            code: 'CONFLICT',
+            message: "L'état de l'upload doit être vérifié.",
+          })
+        }
+
+        try {
+          await deleteMuxUpload(input.id, slot.muxUploadId)
+        } catch (error) {
+          console.error('Mux upload deletion failed', {
+            videoId: input.id,
+            error,
+          })
+
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: "L'annulation de l'upload a échoué.",
+          })
+        }
+
+        return existingVideo
+      }
+
+      const assetId = slot.muxAssetId
+
+      const [deletingSlot] = await db
+        .update(muxVideoSlots)
+        .set({
+          status: 'deleting',
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(muxVideoSlots.videoId, input.id),
+            eq(muxVideoSlots.muxAssetId, assetId),
+            inArray(muxVideoSlots.status, ['asset_created', 'deleting']),
+          ),
+        )
+        .returning()
+
+      if (!deletingSlot) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'Impossible de supprimer cette vidéo.',
+        })
+      }
+
+      try {
+        await deleteMuxAsset(assetId)
+      } catch (error) {
+        console.error('Mux video deletion failed', {
+          videoId: input.id,
+          assetId,
+          error,
+        })
+
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: "La suppression n'a pas pu être finalisée.",
+        })
+      }
+
+      return existingVideo
     }),
 
   update: protectedProcedure
@@ -572,38 +672,141 @@ export const videosRouter = createTRPCRouter({
   create: protectedProcedure.mutation(async ({ ctx }) => {
     const { id: userId } = ctx.user
 
-    const upload = await mux.video.uploads.create({
-      new_asset_settings: {
-        passthrough: userId,
-        playback_policies: ['public'],
-        video_quality: 'basic',
-        max_resolution_tier: '1080p',
-        inputs: [
-          {
-            generated_subtitles: [
-              {
-                language_code: 'auto',
-              },
-            ],
-          },
-        ],
-      },
-      cors_origin: '*',
-    })
+    if (process.env.MUX_UPLOADS_ENABLED !== 'true') {
+      throw new TRPCError({
+        code: 'FORBIDDEN',
+        message: 'Les uploads sont temporairement désactivés.',
+      })
+    }
 
-    const [video] = await db
-      .insert(videos)
-      .values({
+    const videoId = randomUUID()
+
+    await reserveMuxVideoSlot(videoId)
+
+    try {
+      await db.insert(videos).values({
+        id: videoId,
         userId,
         title: 'Sans titre',
         muxStatus: 'waiting',
-        muxUploadId: upload.id,
       })
-      .returning()
 
-    return {
-      video,
-      url: upload.url,
+      const [slot] = await db
+        .update(muxVideoSlots)
+        .set({
+          status: 'creating_upload',
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(muxVideoSlots.videoId, videoId),
+            eq(muxVideoSlots.status, 'reserved'),
+          ),
+        )
+        .returning()
+
+      if (!slot) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: "La réservation de l'upload a échoué.",
+        })
+      }
+    } catch (error) {
+      try {
+        await db
+          .delete(videos)
+          .where(and(eq(videos.id, videoId), eq(videos.userId, userId)))
+
+        await releaseReservedMuxVideoSlot(videoId)
+      } catch (cleanupError) {
+        console.error('Mux reservation cleanup failed', {
+          videoId,
+          error: cleanupError,
+        })
+      }
+
+      throw error
+    }
+
+    try {
+      const upload = await mux.video.uploads.create(
+        {
+          new_asset_settings: {
+            passthrough: videoId,
+            playback_policies: ['public'],
+            video_quality: 'basic',
+            max_resolution_tier: '1080p',
+            inputs: [
+              {
+                generated_subtitles: [
+                  {
+                    language_code: 'auto',
+                  },
+                ],
+              },
+            ],
+          },
+          cors_origin: '*',
+        },
+        {
+          maxRetries: 0,
+        },
+      )
+
+      const [slot] = await db
+        .update(muxVideoSlots)
+        .set({
+          muxUploadId: upload.id,
+          status: 'uploading',
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(muxVideoSlots.videoId, videoId),
+            eq(muxVideoSlots.status, 'creating_upload'),
+          ),
+        )
+        .returning()
+
+      if (!slot) {
+        throw new Error('Réservation introuvable')
+      }
+
+      const [video] = await db
+        .update(videos)
+        .set({
+          muxUploadId: upload.id,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(videos.id, videoId), eq(videos.userId, userId)))
+        .returning()
+
+      if (!video) {
+        throw new Error('Vidéo introuvable')
+      }
+
+      return {
+        video,
+        url: upload.url,
+      }
+    } catch {
+      await db
+        .update(muxVideoSlots)
+        .set({
+          status: 'uncertain',
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(muxVideoSlots.videoId, videoId),
+            eq(muxVideoSlots.status, 'creating_upload'),
+          ),
+        )
+
+      throw new TRPCError({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: "Impossible de finaliser la création de l'upload.",
+      })
     }
   }),
 })

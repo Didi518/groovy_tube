@@ -1,19 +1,24 @@
-import { auth } from '@clerk/nextjs/server';
-import { initTRPC, TRPCError } from '@trpc/server';
-import { cache } from 'react';
-import superjson from 'superjson';
-import { eq } from 'drizzle-orm';
+import { cache } from 'react'
+import { eq } from 'drizzle-orm'
+import superjson from 'superjson'
+import { auth } from '@clerk/nextjs/server'
+import { initTRPC, TRPCError } from '@trpc/server'
 
-import { db } from '@/db';
-import { users } from '@/db/schema';
-import { ratelimit } from '@/lib/ratelimit';
+import { db } from '@/db'
+import { users } from '@/db/schema'
+import { ratelimit } from '@/lib/ratelimit'
+import { isClerkAccountDeleted } from '@/lib/account-access'
 export const createTRPCContext = cache(async () => {
-  const { userId } = await auth();
+  const { userId } = await auth()
 
-  return { clerkUserId: userId };
-});
+  if (!userId || (await isClerkAccountDeleted(userId))) {
+    return { clerkUserId: null }
+  }
 
-export type Context = Awaited<ReturnType<typeof createTRPCContext>>;
+  return { clerkUserId: userId }
+})
+
+export type Context = Awaited<ReturnType<typeof createTRPCContext>>
 
 // Avoid exporting the entire t-object
 // since it's not very descriptive.
@@ -24,43 +29,43 @@ const t = initTRPC.context<Context>().create({
    * @see https://trpc.io/docs/server/data-transformers
    */
   transformer: superjson,
-});
+})
 // Base router and procedure helpers
-export const createTRPCRouter = t.router;
-export const createCallerFactory = t.createCallerFactory;
-export const baseProcedure = t.procedure;
-export const protectedProcedure = t.procedure.use(async function isAuthed(
-  opts
-) {
-  const { ctx } = opts;
+export const createTRPCRouter = t.router
+export const createCallerFactory = t.createCallerFactory
+export const baseProcedure = t.procedure
+export const protectedProcedure = t.procedure.use(
+  async function isAuthed(opts) {
+    const { ctx } = opts
 
-  if (!ctx.clerkUserId) {
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Non autorisé' });
-  }
+    if (!ctx.clerkUserId) {
+      throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Non autorisé' })
+    }
 
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(eq(users.clerkId, ctx.clerkUserId))
-    .limit(1);
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(eq(users.clerkId, ctx.clerkUserId))
+      .limit(1)
 
-  if (!user) {
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Non autorisé' });
-  }
+    if (!user) {
+      throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Non autorisé' })
+    }
 
-  const { success } = await ratelimit.limit(user.id);
+    const { success } = await ratelimit.limit(user.id)
 
-  if (!success) {
-    throw new TRPCError({
-      code: 'TOO_MANY_REQUESTS',
-      message: 'Trop de requêtes',
-    });
-  }
+    if (!success) {
+      throw new TRPCError({
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Trop de requêtes',
+      })
+    }
 
-  return opts.next({
-    ctx: {
-      ...ctx,
-      user,
-    },
-  });
-});
+    return opts.next({
+      ctx: {
+        ...ctx,
+        user,
+      },
+    })
+  },
+)

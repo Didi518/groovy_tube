@@ -1,5 +1,6 @@
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm'
 import {
+  check,
   foreignKey,
   integer,
   pgEnum,
@@ -9,14 +10,14 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
-} from 'drizzle-orm/pg-core';
+} from 'drizzle-orm/pg-core'
 import {
   createInsertSchema,
   createSelectSchema,
   createUpdateSchema,
-} from 'drizzle-zod';
+} from 'drizzle-zod'
 
-export const reactionType = pgEnum('reaction_type', ['like', 'dislike']);
+export const reactionType = pgEnum('reaction_type', ['like', 'dislike'])
 
 export const playlistVideos = pgTable(
   'playlist_videos',
@@ -35,8 +36,8 @@ export const playlistVideos = pgTable(
       name: 'playlist_videos_pk',
       columns: [t.playlistId, t.videoId],
     }),
-  ]
-);
+  ],
+)
 
 export const playlistVideoRelations = relations(playlistVideos, ({ one }) => ({
   playlist: one(playlists, {
@@ -47,7 +48,7 @@ export const playlistVideoRelations = relations(playlistVideos, ({ one }) => ({
     fields: [playlistVideos.videoId],
     references: [videos.id],
   }),
-}));
+}))
 
 export const playlists = pgTable('playlists', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -58,7 +59,7 @@ export const playlists = pgTable('playlists', {
     .notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+})
 
 export const playlistRelations = relations(playlists, ({ one, many }) => ({
   user: one(users, {
@@ -66,7 +67,7 @@ export const playlistRelations = relations(playlists, ({ one, many }) => ({
     references: [users.id],
   }),
   playlistVideos: many(playlistVideos),
-}));
+}))
 
 export const users = pgTable(
   'users',
@@ -80,8 +81,8 @@ export const users = pgTable(
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
-  (t) => [uniqueIndex('clerk_id_idx').on(t.clerkId)]
-);
+  (t) => [uniqueIndex('clerk_id_idx').on(t.clerkId)],
+)
 
 export const userRelations = relations(users, ({ many }) => ({
   videos: many(videos),
@@ -96,7 +97,7 @@ export const userRelations = relations(users, ({ many }) => ({
   comments: many(comments),
   commentReactions: many(commentReactions),
   playlists: many(playlists),
-}));
+}))
 
 export const subscriptions = pgTable(
   'subscriptions',
@@ -119,8 +120,8 @@ export const subscriptions = pgTable(
       name: 'subscriptions_pk',
       columns: [t.viewerId, t.creatorId],
     }),
-  ]
-);
+  ],
+)
 
 export const subscriptionsRelations = relations(subscriptions, ({ one }) => ({
   viewer: one(users, {
@@ -133,7 +134,7 @@ export const subscriptionsRelations = relations(subscriptions, ({ one }) => ({
     references: [users.id],
     relationName: 'subscriptions_creator_id_fkey',
   }),
-}));
+}))
 
 export const categories = pgTable(
   'categories',
@@ -144,17 +145,14 @@ export const categories = pgTable(
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
-  (t) => [uniqueIndex('name_idx').on(t.name)]
-);
+  (t) => [uniqueIndex('name_idx').on(t.name)],
+)
 
 export const categoryRelations = relations(categories, ({ many }) => ({
   videos: many(videos),
-}));
+}))
 
-export const videoVisibility = pgEnum('video_visibility', [
-  'private',
-  'public',
-]);
+export const videoVisibility = pgEnum('video_visibility', ['private', 'public'])
 
 export const videos = pgTable('videos', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -182,11 +180,34 @@ export const videos = pgTable('videos', {
   }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+})
 
-export const videoInsertSchema = createInsertSchema(videos);
-export const videoUpdateSchema = createUpdateSchema(videos);
-export const videoSelectSchema = createSelectSchema(videos);
+export const muxVideoSlotStatus = pgEnum('mux_video_slot_status', [
+  'reserved',
+  'creating_upload',
+  'uploading',
+  'asset_created',
+  'deleting',
+  'uncertain',
+])
+
+export const muxVideoSlots = pgTable(
+  'mux_video_slots',
+  {
+    slot: integer('slot').primaryKey(),
+    videoId: uuid('video_id').notNull().unique(),
+    muxUploadId: text('mux_upload_id').unique(),
+    muxAssetId: text('mux_asset_id').unique(),
+    status: muxVideoSlotStatus('status').default('reserved').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (t) => [check('mux_video_slots_slot_range', sql`${t.slot} BETWEEN 1 AND 10`)],
+)
+
+export const videoInsertSchema = createInsertSchema(videos)
+export const videoUpdateSchema = createUpdateSchema(videos)
+export const videoSelectSchema = createSelectSchema(videos)
 
 export const videoRelations = relations(videos, ({ one, many }) => ({
   user: one(users, {
@@ -201,7 +222,7 @@ export const videoRelations = relations(videos, ({ one, many }) => ({
   reactions: many(videoReactions),
   comments: many(comments),
   playlistVideos: many(playlistVideos),
-}));
+}))
 
 export const comments = pgTable(
   'comments',
@@ -225,9 +246,9 @@ export const comments = pgTable(
         foreignColumns: [t.id],
         name: 'comments_parent_id_fkey',
       }).onDelete('cascade'),
-    ];
-  }
-);
+    ]
+  },
+)
 
 export const commentRelations = relations(comments, ({ one, many }) => ({
   user: one(users, {
@@ -247,11 +268,11 @@ export const commentRelations = relations(comments, ({ one, many }) => ({
   replies: many(comments, {
     relationName: 'comments_parent_id_fkey',
   }),
-}));
+}))
 
-export const commentInsertSchema = createInsertSchema(comments);
-export const commentUpdateSchema = createUpdateSchema(comments);
-export const commentSelectSchema = createSelectSchema(comments);
+export const commentInsertSchema = createInsertSchema(comments)
+export const commentUpdateSchema = createUpdateSchema(comments)
+export const commentSelectSchema = createSelectSchema(comments)
 
 export const commentReactions = pgTable(
   'comment_reactions',
@@ -275,8 +296,8 @@ export const commentReactions = pgTable(
       name: 'comment_reactions_pk',
       columns: [t.userId, t.commentId],
     }),
-  ]
-);
+  ],
+)
 
 export const commentReactionsRelations = relations(
   commentReactions,
@@ -289,8 +310,14 @@ export const commentReactionsRelations = relations(
       fields: [commentReactions.commentId],
       references: [comments.id],
     }),
-  })
-);
+  }),
+)
+
+export const clerkAccountDeletions = pgTable('clerk_account_deletions', {
+  clerkId: text('clerk_id').primaryKey(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  completedAt: timestamp('completed_at'),
+})
 
 export const videoViews = pgTable(
   'video_views',
@@ -313,8 +340,8 @@ export const videoViews = pgTable(
       name: 'video_views_pk',
       columns: [t.userId, t.videoId],
     }),
-  ]
-);
+  ],
+)
 
 export const videoViewsRelations = relations(videoViews, ({ one }) => ({
   user: one(users, {
@@ -325,11 +352,11 @@ export const videoViewsRelations = relations(videoViews, ({ one }) => ({
     fields: [videoViews.videoId],
     references: [videos.id],
   }),
-}));
+}))
 
-export const videoViewsSelectSchema = createSelectSchema(videoViews);
-export const videoViewsInsertSchema = createInsertSchema(videoViews);
-export const videoViewsUpdateSchema = createUpdateSchema(videoViews);
+export const videoViewsSelectSchema = createSelectSchema(videoViews)
+export const videoViewsInsertSchema = createInsertSchema(videoViews)
+export const videoViewsUpdateSchema = createUpdateSchema(videoViews)
 
 export const videoReactions = pgTable(
   'video_reactions',
@@ -353,8 +380,8 @@ export const videoReactions = pgTable(
       name: 'video_reactions_pk',
       columns: [t.userId, t.videoId],
     }),
-  ]
-);
+  ],
+)
 
 export const videoReactionsRelations = relations(videoReactions, ({ one }) => ({
   user: one(users, {
@@ -365,8 +392,8 @@ export const videoReactionsRelations = relations(videoReactions, ({ one }) => ({
     fields: [videoReactions.videoId],
     references: [videos.id],
   }),
-}));
+}))
 
-export const videoReactionsSelectSchema = createSelectSchema(videoReactions);
-export const videoReactionsInsertSchema = createInsertSchema(videoReactions);
-export const videoReactionsUpdateSchema = createUpdateSchema(videoReactions);
+export const videoReactionsSelectSchema = createSelectSchema(videoReactions)
+export const videoReactionsInsertSchema = createInsertSchema(videoReactions)
+export const videoReactionsUpdateSchema = createUpdateSchema(videoReactions)

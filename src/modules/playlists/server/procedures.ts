@@ -4,6 +4,7 @@ import { and, desc, eq, getTableColumns, lt, or, sql } from 'drizzle-orm'
 
 import { db } from '@/db'
 import { assertVideoAccess } from '@/lib/video-access'
+import { hasActiveAccount } from '@/lib/account-access'
 import { createTRPCRouter, protectedProcedure } from '@/trpc/init'
 import {
   playlists,
@@ -125,6 +126,7 @@ export const playlistsRouter = createTRPCRouter({
         .where(
           and(
             eq(videos.visibility, 'public'),
+            hasActiveAccount(videos.userId),
             cursor
               ? or(
                   lt(videos.updatedAt, cursor.updatedAt),
@@ -234,7 +236,13 @@ export const playlistsRouter = createTRPCRouter({
       const [existingVideo] = await db
         .select()
         .from(videos)
-        .where(and(eq(videos.id, videoId), eq(videos.visibility, 'public')))
+        .where(
+          and(
+            eq(videos.id, videoId),
+            eq(videos.visibility, 'public'),
+            hasActiveAccount(videos.userId),
+          ),
+        )
 
       if (!existingVideo) {
         throw new TRPCError({
@@ -297,8 +305,9 @@ export const playlistsRouter = createTRPCRouter({
             SELECT COUNT(*)::int
             FROM ${playlistVideos} pv
             JOIN ${videos} v ON v.id = pv.video_id
-            WHERE pv.playlist_id = ${playlists.id}
+            WHERE pv.playlist_id = "playlists"."id"
               AND v.visibility = 'public'
+              AND ${hasActiveAccount(sql`v.user_id`)}
           )`,
           user: users,
           containsVideo: videoId
@@ -306,7 +315,7 @@ export const playlistsRouter = createTRPCRouter({
               SELECT EXISTS (
                 SELECT 1
                 FROM ${playlistVideos} pv
-                WHERE pv.playlist_id = ${playlists.id} AND pv.video_id = ${videoId}
+                WHERE pv.playlist_id = "playlists"."id" AND pv.video_id = ${videoId}
               )
             )`
             : sql<boolean>`false`,
@@ -369,16 +378,18 @@ export const playlistsRouter = createTRPCRouter({
             SELECT COUNT(*)::int
             FROM ${playlistVideos} pv
             JOIN ${videos} v ON v.id = pv.video_id
-            WHERE pv.playlist_id = ${playlists.id}
+            WHERE pv.playlist_id = "playlists"."id"
               AND v.visibility = 'public'
+              AND ${hasActiveAccount(sql`v.user_id`)}
           )`,
           user: users,
           thumbnailUrl: sql<string | null>`(
             SELECT v.thumbnail_url
             FROM ${playlistVideos} pv
             JOIN ${videos} v ON v.id = pv.video_id
-            WHERE pv.playlist_id = ${playlists.id}
+            WHERE pv.playlist_id = "playlists"."id"
               AND v.visibility = 'public'
+              AND ${hasActiveAccount(sql`v.user_id`)}
             ORDER BY pv.updated_at DESC
             LIMIT 1
           )`,
@@ -504,6 +515,7 @@ export const playlistsRouter = createTRPCRouter({
         .where(
           and(
             eq(videos.visibility, 'public'),
+            hasActiveAccount(videos.userId),
             cursor
               ? or(
                   lt(viewerVideoReactions.likedAt, cursor.likedAt),
@@ -588,6 +600,7 @@ export const playlistsRouter = createTRPCRouter({
         .where(
           and(
             eq(videos.visibility, 'public'),
+            hasActiveAccount(videos.userId),
             cursor
               ? or(
                   lt(viewerVideoViews.viewedAt, cursor.viewedAt),

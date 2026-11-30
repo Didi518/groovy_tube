@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import { eq, getTableColumns, inArray, isNotNull } from 'drizzle-orm'
+import { and, eq, getTableColumns, inArray, isNotNull } from 'drizzle-orm'
 
 import { db } from '@/db'
 import { TRPCError } from '@trpc/server'
+import { hasActiveAccount } from '@/lib/account-access'
 import { subscriptions, users, videos } from '@/db/schema'
 import { baseProcedure, createTRPCRouter } from '@/trpc/init'
 
@@ -36,10 +37,16 @@ export const usersRouter = createTRPCRouter({
           viewerSubscribed: isNotNull(viewerSubscriptions.viewerId).mapWith(
             Boolean,
           ),
-          videoCount: db.$count(videos, eq(videos.userId, users.id)),
+          videoCount: db.$count(
+            videos,
+            and(eq(videos.userId, users.id), eq(videos.visibility, 'public')),
+          ),
           subscriberCount: db.$count(
             subscriptions,
-            eq(subscriptions.creatorId, users.id),
+            and(
+              eq(subscriptions.creatorId, users.id),
+              hasActiveAccount(subscriptions.viewerId),
+            ),
           ),
         })
         .from(users)
@@ -47,12 +54,12 @@ export const usersRouter = createTRPCRouter({
           viewerSubscriptions,
           eq(viewerSubscriptions.creatorId, users.id),
         )
-        .where(eq(users.id, input.id))
+        .where(and(eq(users.id, input.id), hasActiveAccount(users.id)))
 
       if (!existingUser) {
         throw new TRPCError({
           code: 'NOT_FOUND',
-          message: 'Vidéo introuvable',
+          message: 'Utilisateur introuvable',
         })
       }
 

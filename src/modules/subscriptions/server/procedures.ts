@@ -4,6 +4,7 @@ import { and, desc, eq, getTableColumns, lt, or } from 'drizzle-orm'
 
 import { db } from '@/db'
 import { subscriptions, users } from '@/db/schema'
+import { hasActiveAccount } from '@/lib/account-access'
 import { createTRPCRouter, protectedProcedure } from '@/trpc/init'
 
 export const subscriptionsRouter = createTRPCRouter({
@@ -31,7 +32,10 @@ export const subscriptionsRouter = createTRPCRouter({
 
             subscriberCount: db.$count(
               subscriptions,
-              eq(subscriptions.creatorId, users.id),
+              and(
+                eq(subscriptions.creatorId, users.id),
+                hasActiveAccount(subscriptions.viewerId),
+              ),
             ),
           },
         })
@@ -40,6 +44,7 @@ export const subscriptionsRouter = createTRPCRouter({
         .where(
           and(
             eq(subscriptions.viewerId, userId),
+            hasActiveAccount(subscriptions.creatorId),
             cursor
               ? or(
                   lt(subscriptions.updatedAt, cursor.updatedAt),
@@ -79,6 +84,19 @@ export const subscriptionsRouter = createTRPCRouter({
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'Vous ne pouvez pas vous abonner à votre chaine',
+        })
+      }
+
+      const [creator] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.id, userId), hasActiveAccount(users.id)))
+        .limit(1)
+
+      if (!creator) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'Chaîne introuvable',
         })
       }
 
