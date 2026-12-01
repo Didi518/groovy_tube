@@ -19,7 +19,11 @@ import { TRPCError } from '@trpc/server'
 import { robotsRatelimit } from '@/lib/ratelimit'
 import { deleteMuxVideo } from '@/lib/mux-lifecycle'
 import { hasActiveAccount } from '@/lib/account-access'
-import { getMuxPlaybackTokens, signMuxImageUrl, signMuxImages } from '@/lib/mux-signing'
+import {
+  getMuxPlaybackTokens,
+  signMuxImageUrl,
+  signMuxImages,
+} from '@/lib/mux-signing'
 import {
   baseProcedure,
   createTRPCRouter,
@@ -101,7 +105,10 @@ async function getOwnedThumbnailJob(
 ) {
   const job = await mux.robots.jobs.findBestThumbnails.retrieve(jobId)
 
-  if (job.parameters.asset_id !== video.assetId || job.passthrough !== video.id) {
+  if (
+    job.parameters.asset_id !== video.assetId ||
+    job.passthrough !== video.id
+  ) {
     throw new TRPCError({
       code: 'NOT_FOUND',
       message: 'Tâche introuvable',
@@ -444,9 +451,54 @@ export const videosRouter = createTRPCRouter({
         })
       }
 
+      return await signMuxImages(existingVideo)
+    }),
+
+  getPlayback: baseProcedure
+    .input(
+      z.object({
+        id: z.uuid(),
+        playbackId: z.string().min(1),
+        viewerId: z.string().nullable(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const { clerkUserId } = ctx
+
+      const [user] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(inArray(users.clerkId, clerkUserId ? [clerkUserId] : []))
+
+      const [video] = await db
+        .select({
+          playbackId: videos.muxPlaybackId,
+          thumbnailUrl: videos.thumbnailUrl,
+        })
+        .from(videos)
+        .where(
+          and(
+            eq(videos.id, input.id),
+            eq(videos.muxPlaybackId, input.playbackId),
+            hasActiveAccount(videos.userId),
+            or(
+              eq(videos.visibility, 'public'),
+              user ? eq(videos.userId, user.id) : undefined,
+            ),
+          ),
+        )
+
+      if (!video) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'Vidéo introuvable',
+        })
+      }
+
       return {
-        ...(await signMuxImages(existingVideo)),
-        tokens: await getMuxPlaybackTokens(existingVideo.muxPlaybackId),
+        playbackId: video.playbackId,
+        thumbnailUrl: await signMuxImageUrl(video.thumbnailUrl),
+        tokens: await getMuxPlaybackTokens(video.playbackId),
       }
     }),
 
@@ -484,11 +536,13 @@ export const videosRouter = createTRPCRouter({
       const video = await getThumbnailVideo(input.id, ctx.user.id)
       const job = await getOwnedThumbnailJob(video, input.jobId)
 
-      const candidates = job.status === 'completed'
-        ? (job.outputs?.best_thumbnails ?? []).filter(
-            (candidate) => Number.isFinite(candidate.time) && candidate.time >= 0,
-          )
-        : []
+      const candidates =
+        job.status === 'completed'
+          ? (job.outputs?.best_thumbnails ?? []).filter(
+              (candidate) =>
+                Number.isFinite(candidate.time) && candidate.time >= 0,
+            )
+          : []
 
       return {
         status: job.status,
@@ -502,19 +556,24 @@ export const videosRouter = createTRPCRouter({
     }),
 
   selectThumbnail: protectedProcedure
-    .input(z.object({
-      id: z.uuid(),
-      jobId: z.string().min(1).max(128),
-      time: z.number().finite().nonnegative(),
-    }))
+    .input(
+      z.object({
+        id: z.uuid(),
+        jobId: z.string().min(1).max(128),
+        time: z.number().finite().nonnegative(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.user.id
       const video = await getThumbnailVideo(input.id, userId)
       const job = await getOwnedThumbnailJob(video, input.jobId)
 
-      if (job.status !== 'completed' || !job.outputs?.best_thumbnails.some(
-        (candidate) => candidate.time === input.time,
-      )) {
+      if (
+        job.status !== 'completed' ||
+        !job.outputs?.best_thumbnails.some(
+          (candidate) => candidate.time === input.time,
+        )
+      ) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'Miniature indisponible.',
@@ -525,20 +584,22 @@ export const videosRouter = createTRPCRouter({
       const [updatedVideo] = await db
         .update(videos)
         .set({ thumbnailUrl, thumbnailKey: null, updatedAt: new Date() })
-        .where(and(
-          eq(videos.id, video.id),
-          eq(videos.userId, userId),
-          hasActiveAccount(userId),
-          eq(videos.muxAssetId, video.assetId),
-          eq(videos.muxPlaybackId, video.playbackId),
-          eq(videos.muxStatus, 'ready'),
-          video.thumbnailKey
-            ? eq(videos.thumbnailKey, video.thumbnailKey)
-            : isNull(videos.thumbnailKey),
-          video.thumbnailUrl
-            ? eq(videos.thumbnailUrl, video.thumbnailUrl)
-            : isNull(videos.thumbnailUrl),
-        ))
+        .where(
+          and(
+            eq(videos.id, video.id),
+            eq(videos.userId, userId),
+            hasActiveAccount(userId),
+            eq(videos.muxAssetId, video.assetId),
+            eq(videos.muxPlaybackId, video.playbackId),
+            eq(videos.muxStatus, 'ready'),
+            video.thumbnailKey
+              ? eq(videos.thumbnailKey, video.thumbnailKey)
+              : isNull(videos.thumbnailKey),
+            video.thumbnailUrl
+              ? eq(videos.thumbnailUrl, video.thumbnailUrl)
+              : isNull(videos.thumbnailUrl),
+          ),
+        )
         .returning({ id: videos.id })
 
       if (!updatedVideo) {

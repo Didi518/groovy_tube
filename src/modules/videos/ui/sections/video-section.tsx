@@ -35,9 +35,30 @@ const VideoSectionSkeleton = () => {
 }
 
 const VideoSectionSuspense = ({ videoId }: VideoSectionProps) => {
-  const { isSignedIn } = useAuth()
+  const { isSignedIn, isLoaded, userId } = useAuth()
   const utils = trpc.useUtils()
-  const [video] = trpc.videos.getOne.useSuspenseQuery({ id: videoId })
+
+  const [video] = trpc.videos.getOne.useSuspenseQuery({
+    id: videoId,
+  })
+
+  const playback = trpc.videos.getPlayback.useQuery(
+    {
+      id: videoId,
+      playbackId: video.muxPlaybackId ?? '',
+      viewerId: userId ?? null,
+    },
+    {
+      enabled: isLoaded && !!video.muxPlaybackId,
+      staleTime: Infinity,
+      gcTime: 0,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      refetchOnMount: 'always',
+      throwOnError: true,
+    },
+  )
+
   const createView = trpc.videoViews.create.useMutation({
     onSuccess: () => {
       utils.videos.getOne.invalidate({ id: videoId })
@@ -58,13 +79,17 @@ const VideoSectionSuspense = ({ videoId }: VideoSectionProps) => {
           video.muxStatus !== 'ready' && 'rounded-b-none',
         )}
       >
-        <VideoPlayer
-          autoPlay
-          onPlay={handlePlay}
-          playbackId={video.muxPlaybackId}
-          thumbnailUrl={video.thumbnailUrl}
-          tokens={video.tokens}
-        />
+        {video.muxPlaybackId && !playback.data ? (
+          <VideoPlayerSkeleton />
+        ) : (
+          <VideoPlayer
+            autoPlay
+            onPlay={handlePlay}
+            playbackId={playback.data?.playbackId}
+            thumbnailUrl={playback.data?.thumbnailUrl ?? video.thumbnailUrl}
+            tokens={playback.data?.tokens}
+          />
+        )}
       </div>
       <VideoBanner status={video.muxStatus} />
       <VideoTopRow video={video} />
