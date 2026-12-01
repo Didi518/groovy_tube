@@ -1,29 +1,29 @@
-'use client';
+'use client'
 
-import { Suspense } from 'react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { Suspense } from 'react'
 
-import { trpc } from '@/trpc/client';
-import { DEFAULT_LIMIT } from '@/constants';
-import { InfiniteScroll } from '@/components/infinite-scroll';
+import { trpc } from '@/trpc/client'
+import { DEFAULT_LIMIT } from '@/constants'
+import { InfiniteScroll } from '@/components/infinite-scroll'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 import {
   VideoGridCard,
   VideoGridCardSkeleton,
-} from '@/modules/videos/ui/components/video-grid-card';
+} from '@/modules/videos/ui/components/video-grid-card'
 
 interface HomeVideosSectionProps {
-  categoryId?: string;
+  categoryId?: string
 }
 
 export const HomeVideosSection = (props: HomeVideosSectionProps) => {
   return (
     <Suspense key={props.categoryId} fallback={<HomeVideosSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <HomeVideosSectionSuspense {...props} />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const HomeVideosSectionSkeleton = () => {
   return (
@@ -32,8 +32,8 @@ const HomeVideosSectionSkeleton = () => {
         <VideoGridCardSkeleton key={index} />
       ))}
     </div>
-  );
-};
+  )
+}
 
 const HomeVideosSectionSuspense = ({ categoryId }: HomeVideosSectionProps) => {
   const [videos, query] = trpc.videos.getMany.useSuspenseInfiniteQuery(
@@ -43,8 +43,8 @@ const HomeVideosSectionSuspense = ({ categoryId }: HomeVideosSectionProps) => {
     },
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-    }
-  );
+    },
+  )
 
   return (
     <div>
@@ -56,10 +56,12 @@ const HomeVideosSectionSuspense = ({ categoryId }: HomeVideosSectionProps) => {
           ))}
       </div>
       <InfiniteScroll
+        isEmpty={videos.pages.every((page) => page.items.length === 0)}
+        emptyMessage="Aucun contenu disponible."
         hasNextPage={query.hasNextPage}
         isFetchingNextPage={query.isFetchingNextPage}
         fetchNextPage={query.fetchNextPage}
       />
     </div>
-  );
-};
+  )
+}

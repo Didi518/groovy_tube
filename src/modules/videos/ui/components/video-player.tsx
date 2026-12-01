@@ -1,5 +1,6 @@
 'use client'
 
+import 'media-chrome/lang/fr.js'
 import MuxPlayer from '@mux/mux-player-react'
 
 import { THUMBNAIL_FALLBACK } from '../../constants'

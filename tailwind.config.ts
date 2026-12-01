@@ -1,5 +1,6 @@
-import type { Config } from 'tailwindcss';
-import { withUt } from 'uploadthing/tw';
+import { withUt } from 'uploadthing/tw'
+import type { Config } from 'tailwindcss'
+import animate from 'tailwindcss-animate'
 
 export default withUt({
   darkMode: ['class'],
@@ -92,5 +93,5 @@ export default withUt({
       },
     },
   },
-  plugins: [require('tailwindcss-animate')],
-}) satisfies Config;
+  plugins: [animate],
+}) satisfies Config

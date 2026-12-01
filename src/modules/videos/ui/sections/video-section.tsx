@@ -2,12 +2,12 @@
 
 import { Suspense } from 'react'
 import { useAuth } from '@clerk/nextjs'
-import { ErrorBoundary } from 'react-error-boundary'
 
 import { cn } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 
 import { VideoBanner } from '../components/video-banner'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 import { VideoPlayer, VideoPlayerSkeleton } from '../components/video-player'
 import { VideoTopRow, VideoTopRowSkeleton } from '../components/video-top-row'
 
@@ -18,9 +18,9 @@ interface VideoSectionProps {
 export const VideoSection = ({ videoId }: VideoSectionProps) => {
   return (
     <Suspense fallback={<VideoSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <VideoSectionSuspense videoId={videoId} />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
   )
 }
@@ -62,7 +62,7 @@ const VideoSectionSuspense = ({ videoId }: VideoSectionProps) => {
           autoPlay
           onPlay={handlePlay}
           playbackId={video.muxPlaybackId}
-          thumbnailUrl={video.thumbnailKey ? video.thumbnailUrl : null}
+          thumbnailUrl={video.thumbnailUrl}
           tokens={video.tokens}
         />
       </div>

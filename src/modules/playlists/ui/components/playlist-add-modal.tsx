@@ -1,16 +1,16 @@
-import { toast } from 'sonner';
-import { Loader2Icon, SquareCheckIcon, SquareIcon } from 'lucide-react';
+import { toast } from 'sonner'
+import { Loader2Icon, SquareCheckIcon, SquareIcon } from 'lucide-react'
 
-import { trpc } from '@/trpc/client';
-import { DEFAULT_LIMIT } from '@/constants';
-import { Button } from '@/components/ui/button';
-import { InfiniteScroll } from '@/components/infinite-scroll';
-import { ResponsiveModal } from '@/components/responsive-modal';
+import { trpc } from '@/trpc/client'
+import { DEFAULT_LIMIT } from '@/constants'
+import { Button } from '@/components/ui/button'
+import { InfiniteScroll } from '@/components/infinite-scroll'
+import { ResponsiveModal } from '@/components/responsive-modal'
 
 interface PlaylistAddModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  videoId: string;
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  videoId: string
 }
 
 export const PlaylistAddModal = ({
@@ -18,7 +18,7 @@ export const PlaylistAddModal = ({
   onOpenChange,
   videoId,
 }: PlaylistAddModalProps) => {
-  const utils = trpc.useUtils();
+  const utils = trpc.useUtils()
   const {
     data: playlists,
     isLoading,
@@ -33,34 +33,34 @@ export const PlaylistAddModal = ({
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
       enabled: !!videoId && open,
-    }
-  );
+    },
+  )
 
   const addVideo = trpc.playlists.addVideo.useMutation({
     onSuccess: (data) => {
-      toast.success('Vidéo ajoutée à la playlist');
-      utils.playlists.getMany.invalidate();
-      utils.playlists.getManyForVideo.invalidate({ videoId });
-      utils.playlists.getOne.invalidate({ id: data.playlistId });
-      utils.playlists.getVideos.invalidate({ playlistId: data.playlistId });
+      toast.success('Vidéo ajoutée à la playlist')
+      utils.playlists.getMany.invalidate()
+      utils.playlists.getManyForVideo.invalidate({ videoId })
+      utils.playlists.getOne.invalidate({ id: data.playlistId })
+      utils.playlists.getVideos.invalidate({ playlistId: data.playlistId })
     },
     onError: () => {
-      toast.error('Une erreur est survenue');
+      toast.error('Une erreur est survenue')
     },
-  });
+  })
 
   const removeVideo = trpc.playlists.removeVideo.useMutation({
     onSuccess: (data) => {
-      toast.success('Vidéo supprimée de la playlist');
-      utils.playlists.getMany.invalidate();
-      utils.playlists.getManyForVideo.invalidate({ videoId });
-      utils.playlists.getOne.invalidate({ id: data.playlistId });
-      utils.playlists.getVideos.invalidate({ playlistId: data.playlistId });
+      toast.success('Vidéo supprimée de la playlist')
+      utils.playlists.getMany.invalidate()
+      utils.playlists.getManyForVideo.invalidate({ videoId })
+      utils.playlists.getOne.invalidate({ id: data.playlistId })
+      utils.playlists.getVideos.invalidate({ playlistId: data.playlistId })
     },
     onError: () => {
-      toast.error('Une erreur est survenue');
+      toast.error('Une erreur est survenue')
     },
-  });
+  })
 
   return (
     <ResponsiveModal
@@ -85,9 +85,9 @@ export const PlaylistAddModal = ({
                 size="lg"
                 onClick={() => {
                   if (playlist.containsVideo) {
-                    removeVideo.mutate({ playlistId: playlist.id, videoId });
+                    removeVideo.mutate({ playlistId: playlist.id, videoId })
                   } else {
-                    addVideo.mutate({ playlistId: playlist.id, videoId });
+                    addVideo.mutate({ playlistId: playlist.id, videoId })
                   }
                 }}
                 disabled={removeVideo.isPending || addVideo.isPending}
@@ -100,8 +100,10 @@ export const PlaylistAddModal = ({
                 {playlist.name}
               </Button>
             ))}
-        {!isLoading && (
+        {!isLoading && playlists && (
           <InfiniteScroll
+            isEmpty={playlists.pages.every((page) => page.items.length === 0)}
+            emptyMessage="Vous n'avez encore créé aucune playlist."
             hasNextPage={hasNextPage}
             isFetchingNextPage={isFetchingNextPage}
             fetchNextPage={fetchNextPage}
@@ -110,5 +112,5 @@ export const PlaylistAddModal = ({
         )}
       </div>
     </ResponsiveModal>
-  );
-};
+  )
+}

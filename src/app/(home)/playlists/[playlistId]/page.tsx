@@ -1,28 +1,51 @@
-import { DEFAULT_LIMIT } from '@/constants';
-import { HydrateClient, trpc } from '@/trpc/server';
+import { z } from 'zod'
+import { notFound } from 'next/navigation'
+import { TRPCError } from '@trpc/server'
 
-import { VideosView } from '@/modules/playlists/ui/views/videos-view';
+import { DEFAULT_LIMIT } from '@/constants'
+import { HydrateClient, trpc, getQueryClient } from '@/trpc/server'
 
-export const dynamic = 'force-dynamic';
+import { VideosView } from '@/modules/playlists/ui/views/videos-view'
+
+export const dynamic = 'force-dynamic'
 
 interface PageProps {
-  params: Promise<{ playlistId: string }>;
+  params: Promise<{ playlistId: string }>
 }
 
 const Page = async ({ params }: PageProps) => {
-  const { playlistId } = await params;
+  const { playlistId } = await params
 
-  void trpc.playlists.getOne.prefetch({ id: playlistId });
+  if (!z.uuid().safeParse(playlistId).success) {
+    notFound()
+  }
+
+  try {
+    await getQueryClient().query({
+      queryKey: [
+        ['playlists', 'getOne'],
+        { input: { id: playlistId }, type: 'query' },
+      ],
+      queryFn: () => trpc.playlists.getOne({ id: playlistId }),
+    })
+  } catch (error) {
+    if (error instanceof TRPCError && error.code === 'NOT_FOUND') {
+      notFound()
+    }
+
+    throw error
+  }
+
   void trpc.playlists.getVideos.prefetchInfinite({
     playlistId,
     limit: DEFAULT_LIMIT,
-  });
+  })
 
   return (
     <HydrateClient>
       <VideosView playlistId={playlistId} />
     </HydrateClient>
-  );
-};
+  )
+}
 
-export default Page;
+export default Page

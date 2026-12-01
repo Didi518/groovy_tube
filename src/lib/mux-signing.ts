@@ -29,19 +29,20 @@ export async function signMuxImageUrl(url: string | null) {
   if (!url) return null
 
   const match = url.match(
-    /^https:\/\/image\.mux\.com\/([a-zA-Z0-9_-]+)\/(thumbnail\.jpg|animated\.gif)$/,
+    /^https:\/\/image\.mux\.com\/([a-zA-Z0-9_-]+)\/(thumbnail\.jpg|animated\.gif)(?:\?time=(\d+(?:\.\d+)?))?$/,
   )
 
   if (!match) return url
 
-  const [, playbackId, resource] = match
+  const [, playbackId, resource, time] = match
 
   const token = await mux.jwt.signPlaybackId(playbackId, {
     type: resource === 'animated.gif' ? 'gif' : 'thumbnail',
     expiration: '1h',
+    ...(time !== undefined ? { params: { time } } : {}),
   })
 
-  return `${url}?token=${token}`
+  return `https://image.mux.com/${playbackId}/${resource}?token=${token}`
 }
 
 export async function signMuxImages<

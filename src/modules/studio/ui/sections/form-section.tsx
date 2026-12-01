@@ -6,7 +6,6 @@ import Image from 'next/image'
 import { toast } from 'sonner'
 import { useForm } from 'react-hook-form'
 import { useRouter } from 'next/navigation'
-import { ErrorBoundary } from 'react-error-boundary'
 import { Suspense, useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
@@ -29,6 +28,7 @@ import { videoUpdateSchema } from '@/db/schema'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -65,9 +65,9 @@ interface FormSectionProps {
 export const FormSection = ({ videoId }: FormSectionProps) => {
   return (
     <Suspense fallback={<FormSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <FormSectionSuspense videoId={videoId} />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
   )
 }
@@ -379,9 +379,7 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
                             generateMetadata.mutate({ id: videoId })
                           }
                           disabled={
-                            isGeneratingMetadata ||
-                            video.muxStatus !== 'ready' ||
-                            video.muxTrackStatus !== 'ready'
+                            isGeneratingMetadata || video.muxStatus !== 'ready'
                           }
                         >
                           {isGeneratingMetadata ? (
@@ -507,9 +505,7 @@ const FormSectionSuspense = ({ videoId }: FormSectionProps) => {
                 <div className="aspect-video overflow-hidden relative">
                   <VideoPlayer
                     playbackId={video.muxPlaybackId}
-                    thumbnailUrl={
-                      video.thumbnailKey ? video.thumbnailUrl : null
-                    }
+                    thumbnailUrl={video.thumbnailUrl}
                     tokens={video.tokens}
                   />
                 </div>

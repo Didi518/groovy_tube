@@ -12,7 +12,7 @@ import './globals.css'
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
-  title: 'NewTube',
+  title: 'GroovyTube',
   description: 'Découvrez, partagez et regardez vos vidéos préférées.',
 }
 

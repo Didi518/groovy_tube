@@ -16,11 +16,10 @@ import {
 import { db } from '@/db'
 import { mux } from '@/lib/mux'
 import { TRPCError } from '@trpc/server'
-import { workflow } from '@/lib/workflow'
 import { robotsRatelimit } from '@/lib/ratelimit'
 import { deleteMuxVideo } from '@/lib/mux-lifecycle'
 import { hasActiveAccount } from '@/lib/account-access'
-import { getMuxPlaybackTokens, signMuxImages } from '@/lib/mux-signing'
+import { getMuxPlaybackTokens, signMuxImageUrl, signMuxImages } from '@/lib/mux-signing'
 import {
   baseProcedure,
   createTRPCRouter,
@@ -77,8 +76,43 @@ async function getRobotsVideo(videoId: string, userId: string) {
   return {
     id: video.id,
     assetId: video.muxAssetId,
-    captionsReady: video.muxTrackStatus === 'ready',
+    playbackId: video.muxPlaybackId,
+    thumbnailUrl: video.thumbnailUrl,
+    thumbnailKey: video.thumbnailKey,
   }
+}
+
+async function getThumbnailVideo(videoId: string, userId: string) {
+  const video = await getRobotsVideo(videoId, userId)
+
+  if (!video.playbackId) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: "La vidéo n'est pas encore prête.",
+    })
+  }
+
+  return { ...video, playbackId: video.playbackId }
+}
+
+async function getOwnedThumbnailJob(
+  video: Awaited<ReturnType<typeof getThumbnailVideo>>,
+  jobId: string,
+) {
+  const job = await mux.robots.jobs.findBestThumbnails.retrieve(jobId)
+
+  if (job.parameters.asset_id !== video.assetId || job.passthrough !== video.id) {
+    throw new TRPCError({
+      code: 'NOT_FOUND',
+      message: 'Tâche introuvable',
+    })
+  }
+
+  return job
+}
+
+function getThumbnailUrl(playbackId: string, time: number) {
+  return `https://image.mux.com/${playbackId}/thumbnail.jpg?time=${time}`
 }
 
 export const videosRouter = createTRPCRouter({
@@ -417,16 +451,116 @@ export const videosRouter = createTRPCRouter({
     }),
 
   generateThumbnail: protectedProcedure
-    .input(z.object({ id: z.uuid(), prompt: z.string().min(10) }))
+    .input(z.object({ id: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
-      const { id: userId } = ctx.user
+      const video = await getThumbnailVideo(input.id, ctx.user.id)
+      const { success } = await robotsRatelimit.limit('global')
 
-      const { workflowRunId } = await workflow.trigger({
-        url: `${process.env.UPSTASH_WORKFLOW_URL}/api/videos/workflows/thumbnail`,
-        body: { userId, videoId: input.id, prompt: input.prompt },
-      })
+      if (!success) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: 'La limite quotidienne de générations IA est atteinte.',
+        })
+      }
 
-      return workflowRunId
+      const job = await mux.robots.jobs.findBestThumbnails.create(
+        {
+          parameters: {
+            asset_id: video.assetId,
+            max_thumbnails: 3,
+            update_asset_thumbnail: false,
+          },
+          passthrough: video.id,
+        },
+        { maxRetries: 0 },
+      )
+
+      return { jobId: job.id }
+    }),
+
+  getThumbnailJob: protectedProcedure
+    .input(z.object({ id: z.uuid(), jobId: z.string().min(1).max(128) }))
+    .query(async ({ ctx, input }) => {
+      const video = await getThumbnailVideo(input.id, ctx.user.id)
+      const job = await getOwnedThumbnailJob(video, input.jobId)
+
+      const candidates = job.status === 'completed'
+        ? (job.outputs?.best_thumbnails ?? []).filter(
+            (candidate) => Number.isFinite(candidate.time) && candidate.time >= 0,
+          )
+        : []
+
+      return {
+        status: job.status,
+        thumbnails: await Promise.all(
+          candidates.map(async ({ time }) => ({
+            time,
+            url: await signMuxImageUrl(getThumbnailUrl(video.playbackId, time)),
+          })),
+        ),
+      }
+    }),
+
+  selectThumbnail: protectedProcedure
+    .input(z.object({
+      id: z.uuid(),
+      jobId: z.string().min(1).max(128),
+      time: z.number().finite().nonnegative(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.user.id
+      const video = await getThumbnailVideo(input.id, userId)
+      const job = await getOwnedThumbnailJob(video, input.jobId)
+
+      if (job.status !== 'completed' || !job.outputs?.best_thumbnails.some(
+        (candidate) => candidate.time === input.time,
+      )) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Miniature indisponible.',
+        })
+      }
+
+      const thumbnailUrl = getThumbnailUrl(video.playbackId, input.time)
+      const [updatedVideo] = await db
+        .update(videos)
+        .set({ thumbnailUrl, thumbnailKey: null, updatedAt: new Date() })
+        .where(and(
+          eq(videos.id, video.id),
+          eq(videos.userId, userId),
+          hasActiveAccount(userId),
+          eq(videos.muxAssetId, video.assetId),
+          eq(videos.muxPlaybackId, video.playbackId),
+          eq(videos.muxStatus, 'ready'),
+          video.thumbnailKey
+            ? eq(videos.thumbnailKey, video.thumbnailKey)
+            : isNull(videos.thumbnailKey),
+          video.thumbnailUrl
+            ? eq(videos.thumbnailUrl, video.thumbnailUrl)
+            : isNull(videos.thumbnailUrl),
+        ))
+        .returning({ id: videos.id })
+
+      if (!updatedVideo) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'La vidéo a été modifiée. Veuillez réessayer.',
+        })
+      }
+
+      if (video.thumbnailKey) {
+        try {
+          await new UTApi().deleteFiles(video.thumbnailKey)
+        } catch (error) {
+          console.error('Thumbnail cleanup failed', {
+            videoId: video.id,
+            thumbnailKey: video.thumbnailKey,
+            error,
+          })
+        }
+      }
+
+      return updatedVideo
     }),
 
   revalidate: protectedProcedure
@@ -755,14 +889,6 @@ export const videosRouter = createTRPCRouter({
     .input(z.object({ id: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
       const video = await getRobotsVideo(input.id, ctx.user.id)
-
-      if (!video.captionsReady) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Les sous-titres ne sont pas disponibles.',
-        })
-      }
-
       const { success } = await robotsRatelimit.limit('global')
 
       if (!success) {

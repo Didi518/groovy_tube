@@ -4,14 +4,14 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { format } from 'date-fns'
 import { fr } from 'date-fns/locale/fr'
-import { ErrorBoundary } from 'react-error-boundary'
 import { Globe2Icon, LockIcon } from 'lucide-react'
 
 import { trpc } from '@/trpc/client'
 import { snakeCaseToTitle } from '@/lib/utils'
 import { DEFAULT_LIMIT } from '@/constants'
-import { InfiniteScroll } from '@/components/infinite-scroll'
 import { Skeleton } from '@/components/ui/skeleton'
+import { InfiniteScroll } from '@/components/infinite-scroll'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 import {
   Table,
   TableBody,
@@ -26,9 +26,9 @@ import { VideoThumbnail } from '@/modules/videos/ui/components/video-thumbnail'
 export const VideosSection = () => {
   return (
     <Suspense fallback={<VideosSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <VideosSectionSuspense />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
   )
 }
@@ -190,6 +190,8 @@ const VideosSectionSuspense = () => {
         </Table>
       </div>
       <InfiniteScroll
+        isEmpty={videos.pages.every((page) => page.items.length === 0)}
+        emptyMessage="Vous n'avez encore ajouté aucune vidéo."
         isManual
         hasNextPage={query.hasNextPage}
         isFetchingNextPage={query.isFetchingNextPage}

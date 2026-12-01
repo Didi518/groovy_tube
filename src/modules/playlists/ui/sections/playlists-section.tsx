@@ -1,26 +1,26 @@
-'use client';
+'use client'
 
-import { Suspense } from 'react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { Suspense } from 'react'
 
-import { trpc } from '@/trpc/client';
-import { DEFAULT_LIMIT } from '@/constants';
-import { InfiniteScroll } from '@/components/infinite-scroll';
+import { trpc } from '@/trpc/client'
+import { DEFAULT_LIMIT } from '@/constants'
+import { InfiniteScroll } from '@/components/infinite-scroll'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 
 import {
   PlaylistGridCard,
   PlaylistGridCardSkeleton,
-} from '../components/playlist-grid-card';
+} from '../components/playlist-grid-card'
 
 export const PlaylistsSection = () => {
   return (
     <Suspense fallback={<PlaylistsSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <PlaylistsSectionSuspense />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const PlaylistsSectionSkeleton = () => {
   return (
@@ -29,8 +29,8 @@ const PlaylistsSectionSkeleton = () => {
         <PlaylistGridCardSkeleton key={index} />
       ))}
     </div>
-  );
-};
+  )
+}
 
 const PlaylistsSectionSuspense = () => {
   const [playlists, query] = trpc.playlists.getMany.useSuspenseInfiniteQuery(
@@ -39,8 +39,8 @@ const PlaylistsSectionSuspense = () => {
     },
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-    }
-  );
+    },
+  )
 
   return (
     <>
@@ -52,10 +52,12 @@ const PlaylistsSectionSuspense = () => {
           ))}
       </div>
       <InfiniteScroll
+        isEmpty={playlists.pages.every((page) => page.items.length === 0)}
+        emptyMessage="Vous n'avez encore créé aucune playlist."
         hasNextPage={query.hasNextPage}
         isFetchingNextPage={query.isFetchingNextPage}
         fetchNextPage={query.fetchNextPage}
       />
     </>
-  );
-};
+  )
+}

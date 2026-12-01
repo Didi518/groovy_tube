@@ -1,37 +1,37 @@
-'use client';
+'use client'
 
-import { Suspense } from 'react';
-import { Loader2Icon } from 'lucide-react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { Suspense } from 'react'
+import { Loader2Icon } from 'lucide-react'
 
-import { trpc } from '@/trpc/client';
+import { trpc } from '@/trpc/client'
 
-import { DEFAULT_LIMIT } from '@/constants';
-import { InfiniteScroll } from '@/components/infinite-scroll';
-import { CommentForm } from '@/modules/comments/ui/components/comment-form';
-import { CommentItem } from '@/modules/comments/ui/components/comment-item';
+import { DEFAULT_LIMIT } from '@/constants'
+import { InfiniteScroll } from '@/components/infinite-scroll'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
+import { CommentForm } from '@/modules/comments/ui/components/comment-form'
+import { CommentItem } from '@/modules/comments/ui/components/comment-item'
 
 interface CommentsSectionProps {
-  videoId: string;
+  videoId: string
 }
 
 export const CommentsSection = ({ videoId }: CommentsSectionProps) => {
   return (
     <Suspense fallback={<CommentsSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <CommentsSectionSuspense videoId={videoId} />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const CommentsSectionSkeleton = () => {
   return (
     <div className="mt-6 flex justify-center items-center">
       <Loader2Icon className="text-muted-foreground size-7 animate-spin" />
     </div>
-  );
-};
+  )
+}
 
 export const CommentsSectionSuspense = ({ videoId }: CommentsSectionProps) => {
   const [comments, query] = trpc.comments.getMany.useSuspenseInfiniteQuery(
@@ -41,8 +41,8 @@ export const CommentsSectionSuspense = ({ videoId }: CommentsSectionProps) => {
     },
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-    }
-  );
+    },
+  )
 
   return (
     <div className="mt-6">
@@ -60,6 +60,8 @@ export const CommentsSectionSuspense = ({ videoId }: CommentsSectionProps) => {
             ))}
           <InfiniteScroll
             isManual
+            isEmpty={comments.pages.every((page) => page.items.length === 0)}
+            emptyMessage="Soyez le premier à commenter !"
             hasNextPage={query.hasNextPage}
             isFetchingNextPage={query.isFetchingNextPage}
             fetchNextPage={query.fetchNextPage}
@@ -67,5 +69,5 @@ export const CommentsSectionSuspense = ({ videoId }: CommentsSectionProps) => {
         </div>
       </div>
     </div>
-  );
-};
+  )
+}

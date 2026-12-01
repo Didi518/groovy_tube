@@ -1,33 +1,33 @@
-'use client';
+'use client'
 
-import { Suspense } from 'react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { Suspense } from 'react'
 
-import { trpc } from '@/trpc/client';
-import { Separator } from '@/components/ui/separator';
+import { trpc } from '@/trpc/client'
+import { Separator } from '@/components/ui/separator'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 
 import {
   UserPageInfo,
   UserPageInfoSkeleton,
-} from '../components/user-page-info';
+} from '../components/user-page-info'
 import {
   UserPageBanner,
   UserPageBannerSkeleton,
-} from '../components/user-page-banner';
+} from '../components/user-page-banner'
 
 interface UserSectionProps {
-  userId: string;
+  userId: string
 }
 
 export const UserSection = (props: UserSectionProps) => {
   return (
     <Suspense fallback={<UserSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur</p>}>
+      <SectionErrorBoundary>
         <UserSectionSuspense {...props} />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const UserSectionSkeleton = () => {
   return (
@@ -36,11 +36,11 @@ const UserSectionSkeleton = () => {
       <UserPageInfoSkeleton />
       <Separator />
     </div>
-  );
-};
+  )
+}
 
 const UserSectionSuspense = ({ userId }: UserSectionProps) => {
-  const [user] = trpc.users.getOne.useSuspenseQuery({ id: userId });
+  const [user] = trpc.users.getOne.useSuspenseQuery({ id: userId })
 
   return (
     <div className="flex flex-col">
@@ -48,5 +48,5 @@ const UserSectionSuspense = ({ userId }: UserSectionProps) => {
       <UserPageInfo user={user} />
       <Separator />
     </div>
-  );
-};
+  )
+}

@@ -1,17 +1,17 @@
-'use client';
+'use client'
 
-import { toast } from 'sonner';
-import { Suspense } from 'react';
-import { Trash2Icon } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { ErrorBoundary } from 'react-error-boundary';
+import { toast } from 'sonner'
+import { Suspense } from 'react'
+import { Trash2Icon } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 
-import { trpc } from '@/trpc/client';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { trpc } from '@/trpc/client'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 
 interface PlaylistHeaderSectionProps {
-  playlistId: string;
+  playlistId: string
 }
 
 export const PlaylistHeaderSection = ({
@@ -19,12 +19,12 @@ export const PlaylistHeaderSection = ({
 }: PlaylistHeaderSectionProps) => {
   return (
     <Suspense fallback={<PlaylistHeaderSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur</p>}>
+      <SectionErrorBoundary>
         <PlaylistHeaderSectionSuspense playlistId={playlistId} />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const PlaylistHeaderSectionSkeleton = () => {
   return (
@@ -32,26 +32,26 @@ const PlaylistHeaderSectionSkeleton = () => {
       <Skeleton className="h-6 w-24" />
       <Skeleton className="h-4 w-32" />
     </div>
-  );
-};
+  )
+}
 
 const PlaylistHeaderSectionSuspense = ({
   playlistId,
 }: PlaylistHeaderSectionProps) => {
-  const router = useRouter();
-  const utils = trpc.useUtils();
-  const [playlist] = trpc.playlists.getOne.useSuspenseQuery({ id: playlistId });
+  const router = useRouter()
+  const utils = trpc.useUtils()
+  const [playlist] = trpc.playlists.getOne.useSuspenseQuery({ id: playlistId })
 
   const remove = trpc.playlists.remove.useMutation({
     onSuccess: () => {
-      toast.success('Playlist supprimée');
-      utils.playlists.getMany.invalidate();
-      router.push('/playlists');
+      toast.success('Playlist supprimée')
+      utils.playlists.getMany.invalidate()
+      router.push('/playlists')
     },
     onError: () => {
-      toast.error('Une erreur est survenue');
+      toast.error('Une erreur est survenue')
     },
-  });
+  })
 
   return (
     <div className="flex justify-between items-center">
@@ -69,5 +69,5 @@ const PlaylistHeaderSectionSuspense = ({
         <Trash2Icon />
       </Button>
     </div>
-  );
-};
+  )
+}

@@ -4,7 +4,6 @@ import { Suspense, useState, useRef, useEffect } from 'react'
 import { SearchIcon, XIcon } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
-import { APP_URL } from '@/constants'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 
@@ -42,21 +41,21 @@ export const SearchInputSuspense = ({
   const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
-    const url = new URL('/recherche', APP_URL)
+    const params = new URLSearchParams()
     const newQuery = value.trim()
 
-    url.searchParams.set('query', newQuery)
-
-    if (categoryId) {
-      url.searchParams.set('categoryId', categoryId)
+    if (newQuery) {
+      params.set('query', newQuery)
     }
 
-    if (newQuery === '') {
-      url.searchParams.delete('query')
+    if (categoryId) {
+      params.set('categoryId', categoryId)
     }
 
     setValue(newQuery)
-    router.push(url.toString())
+
+    const search = params.toString()
+    router.push(search ? `/recherche?${search}` : '/recherche')
 
     onSearch?.()
   }

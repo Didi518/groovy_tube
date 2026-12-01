@@ -1,25 +1,25 @@
-'use client';
+'use client'
 
-import { Suspense } from 'react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { Suspense } from 'react'
 
-import { trpc } from '@/trpc/client';
-import { DEFAULT_LIMIT } from '@/constants';
-import { InfiniteScroll } from '@/components/infinite-scroll';
+import { trpc } from '@/trpc/client'
+import { DEFAULT_LIMIT } from '@/constants'
+import { InfiniteScroll } from '@/components/infinite-scroll'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 import {
   VideoGridCard,
   VideoGridCardSkeleton,
-} from '@/modules/videos/ui/components/video-grid-card';
+} from '@/modules/videos/ui/components/video-grid-card'
 
 export const SubscribedVideosSection = () => {
   return (
     <Suspense fallback={<SubscribedVideosSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <SubscribedVideosSectionSuspense />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const SubscribedVideosSectionSkeleton = () => {
   return (
@@ -28,8 +28,8 @@ const SubscribedVideosSectionSkeleton = () => {
         <VideoGridCardSkeleton key={index} />
       ))}
     </div>
-  );
-};
+  )
+}
 
 const SubscribedVideosSectionSuspense = () => {
   const [videos, query] =
@@ -39,8 +39,8 @@ const SubscribedVideosSectionSuspense = () => {
       },
       {
         getNextPageParam: (lastPage) => lastPage.nextCursor,
-      }
-    );
+      },
+    )
 
   return (
     <div>
@@ -52,10 +52,12 @@ const SubscribedVideosSectionSuspense = () => {
           ))}
       </div>
       <InfiniteScroll
+        isEmpty={videos.pages.every((page) => page.items.length === 0)}
+        emptyMessage="Aucune vidéo de vos abonnements."
         hasNextPage={query.hasNextPage}
         isFetchingNextPage={query.isFetchingNextPage}
         fetchNextPage={query.fetchNextPage}
       />
     </div>
-  );
-};
+  )
+}

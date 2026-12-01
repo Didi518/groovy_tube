@@ -1,34 +1,34 @@
-'use client';
+'use client'
 
-import { toast } from 'sonner';
-import { Suspense } from 'react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { toast } from 'sonner'
+import { Suspense } from 'react'
 
-import { trpc } from '@/trpc/client';
-import { DEFAULT_LIMIT } from '@/constants';
-import { InfiniteScroll } from '@/components/infinite-scroll';
+import { trpc } from '@/trpc/client'
+import { DEFAULT_LIMIT } from '@/constants'
+import { InfiniteScroll } from '@/components/infinite-scroll'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 import {
   VideoRowCard,
   VideoRowCardSkeleton,
-} from '@/modules/videos/ui/components/video-row-card';
+} from '@/modules/videos/ui/components/video-row-card'
 import {
   VideoGridCard,
   VideoGridCardSkeleton,
-} from '@/modules/videos/ui/components/video-grid-card';
+} from '@/modules/videos/ui/components/video-grid-card'
 
 interface VideosSectionProps {
-  playlistId: string;
+  playlistId: string
 }
 
 export const VideosSection = (props: VideosSectionProps) => {
   return (
     <Suspense fallback={<VideosSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <VideosSectionSuspense {...props} />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const VideosSectionSkeleton = () => {
   return (
@@ -44,11 +44,11 @@ const VideosSectionSkeleton = () => {
         ))}
       </div>
     </div>
-  );
-};
+  )
+}
 
 const VideosSectionSuspense = ({ playlistId }: VideosSectionProps) => {
-  const utils = trpc.useUtils();
+  const utils = trpc.useUtils()
   const [videos, query] = trpc.playlists.getVideos.useSuspenseInfiniteQuery(
     {
       playlistId,
@@ -56,21 +56,21 @@ const VideosSectionSuspense = ({ playlistId }: VideosSectionProps) => {
     },
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-    }
-  );
+    },
+  )
 
   const removeVideo = trpc.playlists.removeVideo.useMutation({
     onSuccess: (data) => {
-      toast.success('Vidéo supprimée de la playlist');
-      utils.playlists.getMany.invalidate();
-      utils.playlists.getManyForVideo.invalidate({ videoId: data.videoId });
-      utils.playlists.getOne.invalidate({ id: data.playlistId });
-      utils.playlists.getVideos.invalidate({ playlistId: data.playlistId });
+      toast.success('Vidéo supprimée de la playlist')
+      utils.playlists.getMany.invalidate()
+      utils.playlists.getManyForVideo.invalidate({ videoId: data.videoId })
+      utils.playlists.getOne.invalidate({ id: data.playlistId })
+      utils.playlists.getVideos.invalidate({ playlistId: data.playlistId })
     },
     onError: () => {
-      toast.error('Une erreur est survenue');
+      toast.error('Une erreur est survenue')
     },
-  });
+  })
 
   return (
     <div>
@@ -102,10 +102,12 @@ const VideosSectionSuspense = ({ playlistId }: VideosSectionProps) => {
           ))}
       </div>
       <InfiniteScroll
+        isEmpty={videos.pages.every((page) => page.items.length === 0)}
+        emptyMessage="	Cette playlist ne contient aucune vidéo."
         hasNextPage={query.hasNextPage}
         isFetchingNextPage={query.isFetchingNextPage}
         fetchNextPage={query.fetchNextPage}
       />
     </div>
-  );
-};
+  )
+}

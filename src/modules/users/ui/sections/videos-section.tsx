@@ -1,29 +1,29 @@
-'use client';
+'use client'
 
-import { Suspense } from 'react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { Suspense } from 'react'
 
-import { trpc } from '@/trpc/client';
-import { DEFAULT_LIMIT } from '@/constants';
-import { InfiniteScroll } from '@/components/infinite-scroll';
+import { trpc } from '@/trpc/client'
+import { DEFAULT_LIMIT } from '@/constants'
+import { InfiniteScroll } from '@/components/infinite-scroll'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 import {
   VideoGridCard,
   VideoGridCardSkeleton,
-} from '@/modules/videos/ui/components/video-grid-card';
+} from '@/modules/videos/ui/components/video-grid-card'
 
 interface VideosSectionProps {
-  userId: string;
+  userId: string
 }
 
 export const VideosSection = (props: VideosSectionProps) => {
   return (
     <Suspense fallback={<VideosSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <VideosSectionSuspense {...props} />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const VideosSectionSkeleton = () => {
   return (
@@ -32,8 +32,8 @@ const VideosSectionSkeleton = () => {
         <VideoGridCardSkeleton key={index} />
       ))}
     </div>
-  );
-};
+  )
+}
 
 const VideosSectionSuspense = ({ userId }: VideosSectionProps) => {
   const [videos, query] = trpc.videos.getMany.useSuspenseInfiniteQuery(
@@ -43,8 +43,8 @@ const VideosSectionSuspense = ({ userId }: VideosSectionProps) => {
     },
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-    }
-  );
+    },
+  )
 
   return (
     <div>
@@ -56,10 +56,12 @@ const VideosSectionSuspense = ({ userId }: VideosSectionProps) => {
           ))}
       </div>
       <InfiniteScroll
+        isEmpty={videos.pages.every((page) => page.items.length === 0)}
+        emptyMessage="Ce créateur n'a encore publié aucune vidéo."
         hasNextPage={query.hasNextPage}
         isFetchingNextPage={query.isFetchingNextPage}
         fetchNextPage={query.fetchNextPage}
       />
     </div>
-  );
-};
+  )
+}

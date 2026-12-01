@@ -1,29 +1,29 @@
-'use client';
+'use client'
 
-import { Suspense } from 'react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { Suspense } from 'react'
 
-import { trpc } from '@/trpc/client';
-import { DEFAULT_LIMIT } from '@/constants';
-import { InfiniteScroll } from '@/components/infinite-scroll';
+import { trpc } from '@/trpc/client'
+import { DEFAULT_LIMIT } from '@/constants'
+import { InfiniteScroll } from '@/components/infinite-scroll'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 import {
   VideoRowCard,
   VideoRowCardSkeleton,
-} from '@/modules/videos/ui/components/video-row-card';
+} from '@/modules/videos/ui/components/video-row-card'
 import {
   VideoGridCard,
   VideoGridCardSkeleton,
-} from '@/modules/videos/ui/components/video-grid-card';
+} from '@/modules/videos/ui/components/video-grid-card'
 
 export const LikedVideosSection = () => {
   return (
     <Suspense fallback={<LikedVideosSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <LikedVideosSectionSuspense />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const LikedVideosSectionSkeleton = () => {
   return (
@@ -39,8 +39,8 @@ const LikedVideosSectionSkeleton = () => {
         ))}
       </div>
     </div>
-  );
-};
+  )
+}
 
 const LikedVideosSectionSuspense = () => {
   const [videos, query] = trpc.playlists.getLiked.useSuspenseInfiniteQuery(
@@ -49,8 +49,8 @@ const LikedVideosSectionSuspense = () => {
     },
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-    }
-  );
+    },
+  )
 
   return (
     <div>
@@ -69,10 +69,12 @@ const LikedVideosSectionSuspense = () => {
           ))}
       </div>
       <InfiniteScroll
+        isEmpty={videos.pages.every((page) => page.items.length === 0)}
+        emptyMessage="Vous n'avez encore liké aucune vidéo."
         hasNextPage={query.hasNextPage}
         isFetchingNextPage={query.isFetchingNextPage}
         fetchNextPage={query.fetchNextPage}
       />
     </div>
-  );
-};
+  )
+}

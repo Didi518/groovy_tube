@@ -1,24 +1,24 @@
-'use client';
+'use client'
 
-import { Suspense } from 'react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { Suspense } from 'react'
 
-import { trpc } from '@/trpc/client';
-import { DEFAULT_LIMIT } from '@/constants';
-import { InfiniteScroll } from '@/components/infinite-scroll';
+import { trpc } from '@/trpc/client'
+import { DEFAULT_LIMIT } from '@/constants'
+import { InfiniteScroll } from '@/components/infinite-scroll'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 
 import {
   VideoRowCard,
   VideoRowCardSkeleton,
-} from '../components/video-row-card';
+} from '../components/video-row-card'
 import {
   VideoGridCard,
   VideoGridCardSkeleton,
-} from '../components/video-grid-card';
+} from '../components/video-grid-card'
 
 interface SuggestionsSectionProps {
-  videoId: string;
-  isManual?: boolean;
+  videoId: string
+  isManual?: boolean
 }
 
 export const SuggestionsSection = ({
@@ -27,12 +27,12 @@ export const SuggestionsSection = ({
 }: SuggestionsSectionProps) => {
   return (
     <Suspense fallback={<SuggestionsSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <SuggestionsSectionSuspense videoId={videoId} isManual={isManual} />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const SuggestionsSectionSkeleton = () => {
   return (
@@ -48,8 +48,8 @@ const SuggestionsSectionSkeleton = () => {
         ))}
       </div>
     </>
-  );
-};
+  )
+}
 
 const SuggestionsSectionSuspense = ({
   videoId,
@@ -63,8 +63,8 @@ const SuggestionsSectionSuspense = ({
       },
       {
         getNextPageParam: (lastPage) => lastPage.nextCursor,
-      }
-    );
+      },
+    )
 
   return (
     <>
@@ -72,22 +72,24 @@ const SuggestionsSectionSuspense = ({
         {suggestions.pages.flatMap((page) =>
           page.items.map((video) => (
             <VideoRowCard key={video.id} data={video} size="compact" />
-          ))
+          )),
         )}
       </div>
       <div className="block md:hidden space-y-10">
         {suggestions.pages.flatMap((page) =>
           page.items.map((video) => (
             <VideoGridCard key={video.id} data={video} />
-          ))
+          )),
         )}
       </div>
       <InfiniteScroll
         isManual={isManual}
+        isEmpty={suggestions.pages.every((page) => page.items.length === 0)}
+        emptyMessage="Aucune suggestion disponible."
         hasNextPage={query.hasNextPage}
         isFetchingNextPage={query.isFetchingNextPage}
         fetchNextPage={query.fetchNextPage}
       />
     </>
-  );
-};
+  )
+}

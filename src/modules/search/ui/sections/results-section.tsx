@@ -1,23 +1,23 @@
-'use client';
+'use client'
 
-import { Suspense } from 'react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { Suspense } from 'react'
 
-import { trpc } from '@/trpc/client';
-import { DEFAULT_LIMIT } from '@/constants';
-import { InfiniteScroll } from '@/components/infinite-scroll';
+import { trpc } from '@/trpc/client'
+import { DEFAULT_LIMIT } from '@/constants'
+import { InfiniteScroll } from '@/components/infinite-scroll'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 import {
   VideoRowCard,
   VideoRowCardSkeleton,
-} from '@/modules/videos/ui/components/video-row-card';
+} from '@/modules/videos/ui/components/video-row-card'
 import {
   VideoGridCard,
   VideoGridCardSkeleton,
-} from '@/modules/videos/ui/components/video-grid-card';
+} from '@/modules/videos/ui/components/video-grid-card'
 
 interface ResultsSectionProps {
-  query: string | undefined;
-  categoryId: string | undefined;
+  query: string | undefined
+  categoryId: string | undefined
 }
 
 export const ResultsSection = (props: ResultsSectionProps) => {
@@ -26,12 +26,12 @@ export const ResultsSection = (props: ResultsSectionProps) => {
       key={`${props.query}-${props.categoryId}`}
       fallback={<ResultsSectionSkeleton />}
     >
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <ResultsSectionSuspense {...props} />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const ResultsSectionSkeleton = () => {
   return (
@@ -47,8 +47,8 @@ const ResultsSectionSkeleton = () => {
         ))}
       </div>
     </div>
-  );
-};
+  )
+}
 
 const ResultsSectionSuspense = ({ query, categoryId }: ResultsSectionProps) => {
   const [results, resultsQuery] = trpc.search.getMany.useSuspenseInfiniteQuery(
@@ -59,8 +59,8 @@ const ResultsSectionSuspense = ({ query, categoryId }: ResultsSectionProps) => {
     },
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-    }
-  );
+    },
+  )
 
   return (
     <>
@@ -79,10 +79,12 @@ const ResultsSectionSuspense = ({ query, categoryId }: ResultsSectionProps) => {
           ))}
       </div>
       <InfiniteScroll
+        isEmpty={results.pages.every((page) => page.items.length === 0)}
+        emptyMessage="Aucun résultat ne correspond à votre recherche."
         hasNextPage={resultsQuery.hasNextPage}
         isFetchingNextPage={resultsQuery.isFetchingNextPage}
         fetchNextPage={resultsQuery.fetchNextPage}
       />
     </>
-  );
-};
+  )
+}

@@ -1,25 +1,25 @@
-'use client';
+'use client'
 
-import { Suspense } from 'react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { Suspense } from 'react'
 
-import { trpc } from '@/trpc/client';
-import { DEFAULT_LIMIT } from '@/constants';
-import { InfiniteScroll } from '@/components/infinite-scroll';
+import { trpc } from '@/trpc/client'
+import { DEFAULT_LIMIT } from '@/constants'
+import { InfiniteScroll } from '@/components/infinite-scroll'
+import { SectionErrorBoundary } from '@/components/section-error-boundary'
 import {
   VideoGridCard,
   VideoGridCardSkeleton,
-} from '@/modules/videos/ui/components/video-grid-card';
+} from '@/modules/videos/ui/components/video-grid-card'
 
 export const TrendingVideosSection = () => {
   return (
     <Suspense fallback={<TrendingVideosSectionSkeleton />}>
-      <ErrorBoundary fallback={<p>Erreur...</p>}>
+      <SectionErrorBoundary>
         <TrendingVideosSectionSuspense />
-      </ErrorBoundary>
+      </SectionErrorBoundary>
     </Suspense>
-  );
-};
+  )
+}
 
 const TrendingVideosSectionSkeleton = () => {
   return (
@@ -28,8 +28,8 @@ const TrendingVideosSectionSkeleton = () => {
         <VideoGridCardSkeleton key={index} />
       ))}
     </div>
-  );
-};
+  )
+}
 
 const TrendingVideosSectionSuspense = () => {
   const [videos, query] = trpc.videos.getManyTrending.useSuspenseInfiniteQuery(
@@ -38,8 +38,8 @@ const TrendingVideosSectionSuspense = () => {
     },
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-    }
-  );
+    },
+  )
 
   return (
     <div>
@@ -51,10 +51,12 @@ const TrendingVideosSectionSuspense = () => {
           ))}
       </div>
       <InfiniteScroll
+        isEmpty={videos.pages.every((page) => page.items.length === 0)}
+        emptyMessage="Aucune vidéo tendance pour le moment."
         hasNextPage={query.hasNextPage}
         isFetchingNextPage={query.isFetchingNextPage}
         fetchNextPage={query.fetchNextPage}
       />
     </div>
-  );
-};
+  )
+}
